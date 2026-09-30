@@ -299,3 +299,13 @@ export function missingInfo(
   else if (household && !hasAddress(household)) out.push({ key: 'address', icon: '📍', label: 'Geen adres' });
   return out;
 }
+
+function foldForSearch(value: string): string {
+  return value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+}
+
+/** Zoeken op (een deel van) de naam, zonder onderscheid in hoofdletters of accenten. */
+export function matchesName(name: string, query: string): boolean {
+  const q = foldForSearch(query);
+  return q === '' || foldForSearch(name).includes(q);
+}

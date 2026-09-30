@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { usePeople } from '@/lib/hooks/usePeople';
-import { buildUpcoming, comparePeopleByDate, type SortMode } from '@/lib/people/shared';
+import { buildUpcoming, comparePeopleByDate, matchesName, type SortMode } from '@/lib/people/shared';
 import { UpcomingList } from '@/components/people/UpcomingList';
 import { PersonCard } from '@/components/people/PersonCard';
 import { PersonFormDialog } from '@/components/people/PersonFormDialog';
@@ -16,6 +16,7 @@ export default function PeoplePage() {
   const [sort, setSort] = useState<SortMode>('name');
   const [groupFilter, setGroupFilter] = useState<string>('');
   const [householdFilter, setHouseholdFilter] = useState<string>('');
+  const [search, setSearch] = useState('');
   const [personDialog, setPersonDialog] = useState(false);
   const [groupDialog, setGroupDialog] = useState(false);
 
@@ -24,13 +25,16 @@ export default function PeoplePage() {
 
   const visible = useMemo(() => {
     const filtered = people.filter(
-      (p) => (!groupFilter || p.group_id === groupFilter) && (!householdFilter || p.household_id === householdFilter),
+      (p) =>
+        (!groupFilter || p.group_id === groupFilter) &&
+        (!householdFilter || p.household_id === householdFilter) &&
+        matchesName(p.name, search),
     );
     const sorted = [...filtered];
     if (sort === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name));
     else sorted.sort((a, b) => comparePeopleByDate(a, b, today));
     return sorted;
-  }, [people, groupFilter, householdFilter, sort, today]);
+  }, [people, groupFilter, householdFilter, search, sort, today]);
 
   if (loading) {
     return (
@@ -64,6 +68,27 @@ export default function PeoplePage() {
         </section>
 
         <section className="space-y-3">
+          <div className="relative">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">🔍</span>
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Zoek op naam…"
+              aria-label="Zoek op naam"
+              className="w-full rounded-lg border border-gray-300 py-2 pl-10 pr-10 text-gray-900 focus:outline-none focus:ring-2 focus:ring-rose-500 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Zoekveld leegmaken"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-2 text-lg text-gray-400 hover:text-gray-600"
+              >
+                ×
+              </button>
+            )}
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <select

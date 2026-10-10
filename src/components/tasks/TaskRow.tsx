@@ -62,9 +62,11 @@ export function TaskRow({ task, today, busy, onDone, onSkip, onPostpone, onEdit 
             onClick={() => setMenuOpen(false)}
           />
           <div className="absolute right-4 top-12 z-20 w-40 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
-            <button type="button" onClick={() => pick(onSkip)} className="block w-full px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">
-              ⏭ Overslaan
-            </button>
+            {task.schedule_type !== 'once' && (
+              <button type="button" onClick={() => pick(onSkip)} className="block w-full px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">
+                ⏭ Overslaan
+              </button>
+            )}
             <button type="button" onClick={() => pick(onPostpone)} className="block w-full px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">
               ⏰ Uitstellen
             </button>

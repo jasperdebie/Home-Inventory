@@ -35,7 +35,23 @@ export function parseTaskInput(body: unknown): Result<TaskInput> {
   if (!TASK_CATEGORIES.some((c) => c.category === category)) return fail('Ongeldige categorie');
 
   const scheduleType = b.schedule_type;
-  if (scheduleType !== 'fixed' && scheduleType !== 'interval') return fail('Kies een soort schema');
+  if (scheduleType !== 'fixed' && scheduleType !== 'interval' && scheduleType !== 'once') {
+    return fail('Kies een soort schema');
+  }
+
+  const notes = typeof b.notes === 'string' && b.notes.trim() ? b.notes.trim() : null;
+
+  if (scheduleType === 'once') {
+    if (!isDateKey(b.start_date)) return fail('Ongeldige datum');
+    return {
+      ok: true,
+      value: {
+        title, category: category as TaskCategory, notes,
+        schedule_type: 'once', every_n: 1, unit: 'day', weekdays: null, month_day: null,
+        start_date: b.start_date,
+      },
+    };
+  }
 
   if (!SCHEDULE_UNITS.includes(b.unit as ScheduleUnit)) return fail('Ongeldige periode');
   const unit = b.unit as ScheduleUnit;
@@ -60,8 +76,6 @@ export function parseTaskInput(body: unknown): Result<TaskInput> {
     if (!Number.isInteger(md) || md < 1 || md > 31) return fail('Dag van de maand moet tussen 1 en 31 liggen');
     monthDay = md;
   }
-
-  const notes = typeof b.notes === 'string' && b.notes.trim() ? b.notes.trim() : null;
 
   return {
     ok: true,

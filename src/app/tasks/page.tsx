@@ -11,7 +11,7 @@ import { TaskRow } from '@/components/tasks/TaskRow';
 import { TaskFormDialog } from '@/components/tasks/TaskFormDialog';
 import { PostponeDialog } from '@/components/tasks/PostponeDialog';
 import {
-  DUE_GROUPS, TASK_CATEGORIES, categoryDef, compareTasks, dueGroup, todayKey,
+  DUE_GROUPS, TASK_CATEGORIES, categoryDef, compareTasks, dueGroup, formatShortDate, isCompletedOnce, todayKey,
   type Task, type TaskCategory, type TaskEventKind,
 } from '@/lib/tasks/shared';
 
@@ -25,6 +25,7 @@ export default function TasksPage() {
   const [postponing, setPostponing] = useState<Task | null>(null);
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set());
   const [showArchived, setShowArchived] = useState(false);
+  const [showCompleted, setShowCompleted] = useState(false);
   const setBusy = (id: string, busy: boolean) =>
     setBusyIds((prev) => {
       const next = new Set(prev);
@@ -43,9 +44,19 @@ export default function TasksPage() {
     })).filter((g) => g.tasks.length > 0);
   }, [tasks, filter, today]);
 
+  const completed = useMemo(
+    () =>
+      archived.tasks
+        .filter(isCompletedOnce)
+        .sort((a, b) => (b.last_done ?? '').localeCompare(a.last_done ?? '') || a.title.localeCompare(b.title)),
+    [archived.tasks],
+  );
+  const stopped = useMemo(() => archived.tasks.filter((t) => !isCompletedOnce(t)), [archived.tasks]);
+
   const complete = async (task: Task, kind: TaskEventKind) => {
     setBusy(task.id, true);
     const error = await completeTask(task.id, kind);
+    if (task.schedule_type === 'once') await archived.refetch();
     setBusy(task.id, false);
     if (error) toast(error, 'error');
     else toast(kind === 'done' ? `✓ ${task.title}` : `⏭ ${task.title} overgeslagen`);
@@ -58,6 +69,15 @@ export default function TasksPage() {
     setBusy(task.id, false);
     if (error) toast(error, 'error');
     else toast(`${task.title} is weer actief`);
+  };
+
+  const undoCompleted = async (task: Task) => {
+    setBusy(task.id, true);
+    const error = await archived.undoTask(task.id);
+    await refetch();
+    setBusy(task.id, false);
+    if (error) toast(error, 'error');
+    else toast(`${task.title} staat weer open`);
   };
 
   if (loading) {
@@ -152,19 +172,51 @@ export default function TasksPage() {
           ))
         )}
 
-        {archived.tasks.length > 0 && (
+        {completed.length > 0 && (
+          <section className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowCompleted((s) => !s)}
+              className="text-sm text-gray-500 hover:text-gray-700"
+            >
+              {showCompleted ? '▾' : '▸'} Afgewerkte taken ({completed.length})
+            </button>
+            {showCompleted && (
+              <Card padding={false}>
+                <ul className="divide-y divide-gray-100">
+                  {completed.map((t) => (
+                    <li key={t.id} className="flex items-center gap-3 px-4 py-3">
+                      <span className="text-2xl opacity-50">{categoryDef(t.category).icon}</span>
+                      <Link href={`/tasks/${t.id}`} className="min-w-0 flex-1">
+                        <span className="block truncate text-gray-500 line-through">{t.title}</span>
+                        <span className="block truncate text-sm text-gray-400">
+                          ✓ gedaan op {formatShortDate(t.last_done!, today)}
+                        </span>
+                      </Link>
+                      <Button size="sm" variant="secondary" disabled={busyIds.has(t.id)} onClick={() => undoCompleted(t)}>
+                        Ongedaan maken
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+          </section>
+        )}
+
+        {stopped.length > 0 && (
           <section className="space-y-2">
             <button
               type="button"
               onClick={() => setShowArchived((s) => !s)}
               className="text-sm text-gray-500 hover:text-gray-700"
             >
-              {showArchived ? '▾' : '▸'} Gestopte taken ({archived.tasks.length})
+              {showArchived ? '▾' : '▸'} Gestopte taken ({stopped.length})
             </button>
             {showArchived && (
               <Card padding={false}>
                 <ul className="divide-y divide-gray-100">
-                  {archived.tasks.map((t) => (
+                  {stopped.map((t) => (
                     <li key={t.id} className="flex items-center gap-3 px-4 py-3">
                       <span className="text-2xl opacity-50">{categoryDef(t.category).icon}</span>
                       <Link href={`/tasks/${t.id}`} className="min-w-0 flex-1 truncate text-gray-500">

@@ -118,3 +118,16 @@ test('isUuid', () => {
   assert.equal(isUuid('5f0c6f5e-2b1a-4d7e-9c3b-1a2b3c4d5e6f'), true);
   assert.equal(isUuid('abc'), false);
 });
+
+test('parseTaskInput: eenmalig negeert periode, aantal, weekdagen en dag van de maand', () => {
+  const r = parseTaskInput({ ...VALID, schedule_type: 'once', unit: 'x', every_n: 0, weekdays: [], month_day: 99 });
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.equal(r.value.every_n, 1);
+  assert.equal(r.value.unit, 'day');
+  assert.equal(r.value.weekdays, null);
+  assert.equal(r.value.month_day, null);
+  assert.deepEqual(parseTaskInput({ ...VALID, schedule_type: 'once', start_date: 'x' }), {
+    ok: false, error: 'Ongeldige datum',
+  });
+});

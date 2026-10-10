@@ -22,7 +22,13 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
         RETURNING due_date::text AS due_date
       `;
       if (!last) return false;
-      await tx`UPDATE tasks SET next_due = ${last.due_date} WHERE id = ${id}`;
+      // Een afgewerkte eenmalige taak komt terug in de actieve lijst.
+      await tx`
+        UPDATE tasks
+        SET next_due = ${last.due_date},
+            archived = CASE WHEN schedule_type = 'once' THEN FALSE ELSE archived END
+        WHERE id = ${id}
+      `;
       return true;
     });
     if (!restored) return NextResponse.json({ error: 'Er is niets om ongedaan te maken' }, { status: 400 });

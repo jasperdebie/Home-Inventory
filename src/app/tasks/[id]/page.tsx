@@ -11,7 +11,9 @@ import { useTask } from '@/lib/hooks/useTask';
 import { TaskFormDialog } from '@/components/tasks/TaskFormDialog';
 import { PostponeDialog } from '@/components/tasks/PostponeDialog';
 import { TaskHistory } from '@/components/tasks/TaskHistory';
-import { categoryDef, describeSchedule, dueGroup, dueLabel, formatLongDate, todayKey } from '@/lib/tasks/shared';
+import {
+  categoryDef, describeSchedule, dueGroup, dueLabel, formatLongDate, isCompletedOnce, todayKey,
+} from '@/lib/tasks/shared';
 
 export default function TaskDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -56,6 +58,8 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
   const today = todayKey();
   const cat = categoryDef(task.category);
   const overdue = dueGroup(task.next_due, today) === 'overdue';
+  const once = task.schedule_type === 'once';
+  const completed = isCompletedOnce(task);
 
   const handleDelete = async () => {
     if (!window.confirm(`"${task.title}" en de volledige historiek verwijderen?`)) return;
@@ -82,7 +86,7 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
             <h1 className="truncate text-2xl font-bold text-teal-900">{task.title}</h1>
             <p className="text-sm text-gray-500">
               {cat.label}
-              {task.archived && ' · gestopt'}
+              {completed ? ' · afgewerkt' : task.archived && ' · gestopt'}
             </p>
           </div>
         </header>
@@ -91,7 +95,7 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
           <p className="text-gray-800">{describeSchedule(task)}</p>
           {!task.archived && (
             <p className={`font-medium ${overdue ? 'text-red-600' : 'text-teal-700'}`}>
-              Volgende keer: {dueLabel(task.next_due, today)}{' '}
+              {once ? 'Te doen' : 'Volgende keer'}: {dueLabel(task.next_due, today)}{' '}
               <span className="font-normal text-gray-500">({formatLongDate(task.next_due)})</span>
             </p>
           )}
@@ -102,9 +106,11 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
                 <Button disabled={busy} onClick={() => act(() => completeTask('done'), `✓ ${task.title}`)}>
                   ✓ Gedaan
                 </Button>
-                <Button variant="secondary" disabled={busy} onClick={() => act(() => completeTask('skipped'), 'Overgeslagen')}>
-                  ⏭ Overslaan
-                </Button>
+                {!once && (
+                  <Button variant="secondary" disabled={busy} onClick={() => act(() => completeTask('skipped'), 'Overgeslagen')}>
+                    ⏭ Overslaan
+                  </Button>
+                )}
                 <Button variant="secondary" disabled={busy} onClick={() => setPostponing(true)}>
                   ⏰ Uitstellen
                 </Button>
@@ -113,15 +119,17 @@ export default function TaskDetailPage({ params }: { params: Promise<{ id: strin
             <Button variant="secondary" disabled={busy} onClick={() => setFormOpen(true)}>
               ✏️ Bewerken
             </Button>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() =>
-                act(() => updateTask({ archived: !task.archived }), task.archived ? 'Taak weer actief' : 'Taak gestopt')
-              }
-            >
-              {task.archived ? '▶ Weer activeren' : '⏸ Stopzetten'}
-            </Button>
+            {!completed && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() =>
+                  act(() => updateTask({ archived: !task.archived }), task.archived ? 'Taak weer actief' : 'Taak gestopt')
+                }
+              >
+                {task.archived ? '▶ Weer activeren' : '⏸ Stopzetten'}
+              </Button>
+            )}
             <Button variant="danger" disabled={busy} onClick={handleDelete}>
               🗑 Verwijderen
             </Button>

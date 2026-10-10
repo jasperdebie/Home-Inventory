@@ -49,7 +49,7 @@ function formFromTask(t: Task): FormState {
   };
 }
 
-function previewDates(initial: Task | null, input: TaskInput): [string, string] | null {
+function previewDates(initial: Task | null, input: TaskInput): [string, string | null] | null {
   try {
     const first = !initial
       ? initialNextDue(input)
@@ -61,6 +61,12 @@ function previewDates(initial: Task | null, input: TaskInput): [string, string] 
     return null;
   }
 }
+
+const SCHEDULE_TYPE_LABELS: Record<ScheduleType, string> = {
+  fixed: 'Vast schema',
+  interval: 'Vanaf laatst gedaan',
+  once: 'Eenmalig',
+};
 
 const FIELD_CLASS =
   'w-full px-3 py-2 border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500';
@@ -108,6 +114,7 @@ export function TaskFormDialog({ open, initial, onClose, onSubmit }: Props) {
   const n = Number(form.every_n);
   const fixedWeek = form.schedule_type === 'fixed' && form.unit === 'week';
   const fixedMonth = form.schedule_type === 'fixed' && form.unit === 'month';
+  const once = form.schedule_type === 'once';
 
   return (
     <Dialog open={open} onClose={onClose} title={initial ? 'Taak bewerken' : 'Nieuwe taak'}>
@@ -131,8 +138,8 @@ export function TaskFormDialog({ open, initial, onClose, onSubmit }: Props) {
           </select>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">
-          {(['fixed', 'interval'] as const).map((type) => (
+        <div className="grid grid-cols-3 gap-1 rounded-lg bg-gray-100 p-1">
+          {(['fixed', 'interval', 'once'] as const).map((type) => (
             <button
               key={type}
               type="button"
@@ -142,35 +149,37 @@ export function TaskFormDialog({ open, initial, onClose, onSubmit }: Props) {
                 form.schedule_type === type ? 'bg-white text-teal-800 shadow-sm' : 'text-gray-600'
               }`}
             >
-              {type === 'fixed' ? 'Vast schema' : 'Vanaf laatst gedaan'}
+              {SCHEDULE_TYPE_LABELS[type]}
             </button>
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-700">Elke</span>
-          <input
-            type="number"
-            min={1}
-            max={999}
-            value={form.every_n}
-            onChange={(e) => set('every_n', e.target.value)}
-            aria-label="Aantal"
-            className="w-20 rounded-lg border border-gray-300 px-3 py-2 text-gray-900"
-          />
-          <select
-            value={form.unit}
-            onChange={(e) => set('unit', e.target.value as ScheduleUnit)}
-            aria-label="Periode"
-            className={FIELD_CLASS}
-          >
-            {SCHEDULE_UNITS.map((u) => (
-              <option key={u} value={u}>
-                {n === 1 ? UNIT_LABELS[u].one : UNIT_LABELS[u].many}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!once && (
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-gray-700">Elke</span>
+            <input
+              type="number"
+              min={1}
+              max={999}
+              value={form.every_n}
+              onChange={(e) => set('every_n', e.target.value)}
+              aria-label="Aantal"
+              className="w-20 rounded-lg border border-gray-300 px-3 py-2 text-gray-900"
+            />
+            <select
+              value={form.unit}
+              onChange={(e) => set('unit', e.target.value as ScheduleUnit)}
+              aria-label="Periode"
+              className={FIELD_CLASS}
+            >
+              {SCHEDULE_UNITS.map((u) => (
+                <option key={u} value={u}>
+                  {n === 1 ? UNIT_LABELS[u].one : UNIT_LABELS[u].many}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {fixedWeek && (
           <div className="flex flex-wrap gap-1.5">
@@ -206,7 +215,7 @@ export function TaskFormDialog({ open, initial, onClose, onSubmit }: Props) {
         )}
 
         <Input
-          label="Startdatum"
+          label={once ? 'Datum' : 'Startdatum'}
           type="date"
           value={form.start_date}
           onChange={(e) => set('start_date', e.target.value)}
@@ -224,7 +233,9 @@ export function TaskFormDialog({ open, initial, onClose, onSubmit }: Props) {
 
         {dates && (
           <p className="text-sm text-teal-800">
-            Volgende keer: {formatShortDate(dates[0], today)}, daarna {formatShortDate(dates[1], today)}
+            {dates[1]
+              ? `Volgende keer: ${formatShortDate(dates[0], today)}, daarna ${formatShortDate(dates[1], today)}`
+              : `Te doen op: ${formatShortDate(dates[0], today)}`}
           </p>
         )}
 

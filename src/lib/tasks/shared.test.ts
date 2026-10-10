@@ -4,7 +4,8 @@ import {
   addMonths, addUnits, isDateKey, isoWeekday,
   firstOccurrence, nextOccurrence, initialNextDue, recomputeNextDue, reactivatedNextDue,
   nextDueAfterEvent, followingDue, postponeOptions,
-  describeSchedule, dueGroup, dueLabel, formatLongDate, compareTasks,
+  describeSchedule, dueGroup, dueLabel, formatLongDate, compareTasks, isCompletedOnce,
+  type Task,
   type TaskSchedule,
 } from './shared.ts';
 
@@ -173,4 +174,25 @@ test('compareTasks: op datum, dan op titel', () => {
     { next_due: '2026-09-25', title: 'A' },
   ];
   assert.deepEqual([...list].sort(compareTasks).map((t) => t.title), ['Z', 'A', 'B']);
+});
+
+test('eenmalig: vervalt op de datum zelf en schuift niet op na afvinken', () => {
+  const s = sched({ schedule_type: 'once', unit: 'day', start_date: '2026-10-15' });
+  assert.equal(initialNextDue(s), '2026-10-15');
+  assert.equal(recomputeNextDue(s, '2026-10-01', null), '2026-10-15');
+  assert.equal(nextDueAfterEvent(s, 'done', '2026-10-15', '2026-10-20'), '2026-10-15');
+  assert.equal(followingDue(s, '2026-10-15'), null);
+  assert.equal(describeSchedule(s), 'eenmalig');
+});
+
+test('isCompletedOnce: enkel eenmalige, gestopte taken die gedaan zijn', () => {
+  const base = {
+    ...sched({ schedule_type: 'once', unit: 'day' }),
+    id: 'x', title: 'Band', category: 'other', notes: null, next_due: '2026-09-24',
+    archived: true, created_at: '', last_done: '2026-09-24',
+  } as Task;
+  assert.equal(isCompletedOnce(base), true);
+  assert.equal(isCompletedOnce({ ...base, last_done: null }), false);
+  assert.equal(isCompletedOnce({ ...base, archived: false }), false);
+  assert.equal(isCompletedOnce({ ...base, schedule_type: 'fixed' }), false);
 });

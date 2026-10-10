@@ -18,12 +18,17 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     const task = await findTask(id);
     if (!task) return NextResponse.json({ error: 'Taak niet gevonden' }, { status: 404 });
     if (task.archived) return NextResponse.json({ error: 'Deze taak is gestopt' }, { status: 400 });
+    const once = task.schedule_type === 'once';
+    if (once && kind === 'skipped') {
+      return NextResponse.json({ error: 'Een eenmalige taak kan je niet overslaan' }, { status: 400 });
+    }
 
     const nextDue = nextDueAfterEvent(task, kind, task.next_due, date);
     // Enkel toepassen als niemand de taak intussen afvinkte (twee toestellen tegelijk).
+    // Een eenmalige taak is daarna afgewerkt en verdwijnt uit de actieve lijst.
     const applied = await sql.begin(async (tx) => {
       const updated = await tx`
-        UPDATE tasks SET next_due = ${nextDue}
+        UPDATE tasks SET next_due = ${nextDue}, archived = ${once}
         WHERE id = ${id} AND next_due = ${task.next_due} AND archived = FALSE
         RETURNING id
       `;

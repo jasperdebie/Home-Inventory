@@ -3,7 +3,7 @@
 // Datums zijn 'YYYY-MM-DD'-strings; rekenen gebeurt in UTC-dagen zodat zomertijd niet meespeelt.
 
 export type TaskCategory = 'household' | 'maintenance' | 'appointment' | 'admin' | 'other';
-export type ScheduleType = 'fixed' | 'interval';
+export type ScheduleType = 'fixed' | 'interval' | 'once';
 export type ScheduleUnit = 'day' | 'week' | 'month' | 'year';
 export type TaskEventKind = 'done' | 'skipped';
 export type DueGroup = 'overdue' | 'today' | 'soon' | 'later';
@@ -165,6 +165,7 @@ function mondayOf(key: string): number {
 
 export function isOccurrence(s: TaskSchedule, key: string): boolean {
   if (key < s.start_date) return false;
+  if (s.schedule_type === 'once') return key === s.start_date;
   const [y, m, d] = parts(key);
   const [sy, sm, sd] = parts(s.start_date);
   switch (s.unit) {
@@ -207,6 +208,7 @@ export function initialNextDue(s: TaskSchedule): string {
 }
 
 export function recomputeNextDue(s: TaskSchedule, today: string, lastDone: string | null): string {
+  if (s.schedule_type === 'once') return s.start_date;
   if (s.schedule_type === 'fixed') return firstOccurrence(s, maxKey(today, s.start_date));
   return lastDone ? addUnits(lastDone, s.every_n, s.unit) : s.start_date;
 }
@@ -215,14 +217,17 @@ export function reactivatedNextDue(s: TaskSchedule, today: string, lastDone: str
   return maxKey(today, recomputeNextDue(s, today, lastDone));
 }
 
+/** Een eenmalige taak houdt haar datum; ze wordt bij afvinken afgewerkt in plaats van verschoven. */
 export function nextDueAfterEvent(s: TaskSchedule, kind: TaskEventKind, due: string, date: string): string {
+  if (s.schedule_type === 'once') return due;
   if (s.schedule_type === 'fixed') return nextOccurrence(s, maxKey(due, date));
   const base = kind === 'done' ? date : maxKey(due, date);
   return addUnits(base, s.every_n, s.unit);
 }
 
 /** De vervaldatum ná `due` als je de taak op `due` zelf zou afvinken (voor het live voorbeeld). */
-export function followingDue(s: TaskSchedule, due: string): string {
+export function followingDue(s: TaskSchedule, due: string): string | null {
+  if (s.schedule_type === 'once') return null;
   return s.schedule_type === 'fixed' ? nextOccurrence(s, due) : addUnits(due, s.every_n, s.unit);
 }
 
@@ -244,6 +249,7 @@ function joinNl(items: string[]): string {
 
 export function describeSchedule(s: TaskSchedule): string {
   const n = s.every_n;
+  if (s.schedule_type === 'once') return 'eenmalig';
   if (s.schedule_type === 'interval') {
     const unit = UNIT_LABELS[s.unit];
     return `${n} ${n === 1 ? unit.one : unit.many} na de vorige keer`;
@@ -265,6 +271,11 @@ export function describeSchedule(s: TaskSchedule): string {
       return n === 1 ? `elk jaar op ${date}` : `om de ${n} jaar op ${date}`;
     }
   }
+}
+
+/** Afgewerkt = een eenmalige taak die gedaan is (en daardoor uit de actieve lijst verdween). */
+export function isCompletedOnce(t: Pick<Task, 'schedule_type' | 'archived' | 'last_done'>): boolean {
+  return t.schedule_type === 'once' && t.archived && t.last_done !== null;
 }
 
 export function dueGroup(nextDue: string, today: string): DueGroup {

@@ -34,6 +34,7 @@ export function useTasks(archived = false) {
   const createTask = useCallback((input: TaskInput) => run(tasksApi.create(input)), [run]);
   const updateTask = useCallback((id: string, patch: TaskPatch) => run(tasksApi.update(id, patch)), [run]);
   const completeTask = useCallback((id: string, kind: TaskEventKind) => run(tasksApi.complete(id, kind)), [run]);
+  const undoTask = useCallback((id: string) => run(tasksApi.undo(id)), [run]);
 
-  return { tasks, loading, refetch, createTask, updateTask, completeTask };
+  return { tasks, loading, refetch, createTask, updateTask, completeTask, undoTask };
 }

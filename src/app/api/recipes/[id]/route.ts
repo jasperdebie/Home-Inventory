@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { loadRecipes } from '@/lib/recipes/db';
+import { deleteUploadByUrl } from '@/lib/uploads';
 
 const VALID_CATEGORIES = ['hapje', 'voorgerecht', 'hoofdgerecht', 'tussendoortje', 'dessert', 'drankjes'] as const;
 const VALID_RATINGS = ['zeer_goed', 'goed', 'matig', 'minder', 'slecht'] as const;
@@ -58,9 +59,14 @@ export async function PATCH(
   }
 
   try {
+    let replacedImageUrl: string | null = null;
     const updated = await sql.begin(async (tx) => {
       const [current] = await tx`SELECT * FROM recipes WHERE id = ${id}`;
       if (!current) return false;
+
+      if (image_url !== undefined && (image_url?.trim() || null) !== current.image_url) {
+        replacedImageUrl = current.image_url;
+      }
 
       const nextTags = tags !== undefined
         ? (Array.isArray(tags) ? tags.map(String) : [])
@@ -183,6 +189,8 @@ export async function PATCH(
       return NextResponse.json({ error: 'Recept niet gevonden' }, { status: 404 });
     }
 
+    await deleteUploadByUrl(replacedImageUrl);
+
     const [full] = await loadRecipes(id);
     return NextResponse.json(full);
   } catch (error) {
@@ -198,7 +206,8 @@ export async function DELETE(
   const { id } = await params;
 
   try {
-    await sql`DELETE FROM recipes WHERE id = ${id}`;
+    const [deleted] = await sql`DELETE FROM recipes WHERE id = ${id} RETURNING image_url`;
+    await deleteUploadByUrl(deleted?.image_url);
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     console.error('Delete recipe failed', error);

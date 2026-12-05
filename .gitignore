@@ -45,3 +45,5 @@ public/swe-worker-*.js
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/uploads

@@ -378,7 +378,28 @@ export function RecipeForm({ open, onClose, onSubmit, initial, allRecipes = [] }
   const [equipment, setEquipment] = useState<EquipmentInput[]>([emptyEquipment()]);
   const [components, setComponents] = useState<ComponentInput[]>([]);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+
+  async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    setError('');
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      const res = await fetch('/api/uploads', { method: 'POST', body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Foto uploaden mislukt');
+      setImageUrl(data.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Foto uploaden mislukt');
+    } finally {
+      setUploading(false);
+    }
+  }
 
   // Reset form when opening/closing or switching recipe
   useEffect(() => {
@@ -753,16 +774,38 @@ export function RecipeForm({ open, onClose, onSubmit, initial, allRecipes = [] }
             )}
           </div>
 
-          {/* Photo URL */}
+          {/* Cover photo */}
           <div>
-            <label className="block text-sm font-medium text-[var(--cb-ink)] mb-1.5">Foto (URL)</label>
-            <input
-              type="url"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="https://..."
-              className="w-full px-4 py-3 rounded-2xl border border-[var(--cb-line)] text-[var(--cb-ink)] text-sm bg-white outline-none focus:border-[var(--cb-accent)]"
-            />
+            <label className="block text-sm font-medium text-[var(--cb-ink)] mb-1.5">Foto</label>
+            {imageUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={imageUrl}
+                alt="Voorbeeld"
+                className="w-full h-48 object-cover rounded-2xl border border-[var(--cb-line)] mb-2"
+              />
+            )}
+            <div className="flex gap-2">
+              <label className="flex-1 text-center px-4 py-3 rounded-2xl border border-[var(--cb-line)] text-[var(--cb-ink)] text-sm bg-white cursor-pointer hover:border-[var(--cb-accent)]">
+                {uploading ? 'Bezig met uploaden…' : imageUrl ? 'Andere foto kiezen' : 'Foto kiezen of nemen'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  disabled={uploading}
+                  onChange={handlePhotoChange}
+                />
+              </label>
+              {imageUrl && (
+                <button
+                  type="button"
+                  onClick={() => setImageUrl('')}
+                  className="px-4 py-3 rounded-2xl border border-[var(--cb-line)] text-sm text-[var(--cb-ink)] bg-white hover:border-[var(--cb-accent)]"
+                >
+                  Verwijderen
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Source */}
@@ -893,7 +936,7 @@ export function RecipeForm({ open, onClose, onSubmit, initial, allRecipes = [] }
             type="submit"
             form=""
             onClick={handleSubmit}
-            disabled={saving}
+            disabled={saving || uploading}
             className="w-full py-3.5 rounded-2xl bg-[var(--cb-accent)] text-white font-semibold text-sm disabled:opacity-50 active:opacity-80 transition-opacity"
           >
             {saving ? 'Opslaan…' : initial ? 'Wijzigingen opslaan' : 'Gerecht toevoegen'}

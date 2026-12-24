@@ -1,5 +1,13 @@
 import { NextResponse } from 'next/server';
-import { DAILY_COUNTERS, ENERGY_ENTITIES, type EnergyEntityKey, type EnergySnapshot } from '@/lib/energy/shared';
+import {
+  buildSolarForecast,
+  DAILY_COUNTERS,
+  ENERGY_ENTITIES,
+  SOLAR_CONFIG,
+  type EnergyEntityKey,
+  type EnergySnapshot,
+  type SolarForecast,
+} from '@/lib/energy/shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,16 +15,32 @@ const TIME_ZONE = 'Europe/Brussels';
 const TIMEOUT_MS = 8000;
 // Zoekvenster na middernacht om een geldige beginstand te vinden (bv. als een sensor net 'unavailable' was).
 const DAY_START_WINDOW_MS = 60 * 60 * 1000;
+const SOLAR_CACHE_TTL_MS = 30 * 60 * 1000;
 
 type HaState = { entity_id: string; state: string };
+type HaConfig = { latitude?: number; longitude?: number };
+type OpenMeteoResponse = { hourly?: { time?: string[]; global_tilted_irradiance?: (number | null)[] } };
 type DailyKey = (typeof DAILY_COUNTERS)[number];
 
 let dayStartCache: { day: string; values: Record<DailyKey, number | null> } | null = null;
+let locationCache: { lat: number; lon: number } | null = null;
+let solarRawCache: { fetchedAt: number; times: string[]; gti: (number | null)[] } | null = null;
 
 function haConfig() {
   const url = process.env.HA_URL?.replace(/\/+$/, '');
   const token = process.env.HA_TOKEN;
   return url && token ? { url, token } : null;
+}
+
+function solarSettings() {
+  const kwp = Number(process.env.SOLAR_KWP) || SOLAR_CONFIG.kwp;
+  const tilt = Number(process.env.SOLAR_TILT);
+  const azimuth = Number(process.env.SOLAR_AZIMUTH);
+  return {
+    kwp,
+    tiltDeg: Number.isFinite(tilt) && process.env.SOLAR_TILT ? tilt : SOLAR_CONFIG.tiltDeg,
+    azimuthDeg: Number.isFinite(azimuth) && process.env.SOLAR_AZIMUTH ? azimuth : SOLAR_CONFIG.azimuthDeg,
+  };
 }
 
 async function haGet<T>(path: string): Promise<T> {
@@ -36,8 +60,14 @@ function toNumber(state: string | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-// Middernacht in België, als UTC-tijdstip, onafhankelijk van de tijdzone van de server.
-function startOfToday(now: Date): { day: string; start: Date } {
+// Lokale datum/tijd in België + middernacht als UTC-tijdstip, onafhankelijk van de tijdzone van de server.
+function brusselsClock(now: Date): {
+  day: string;
+  tomorrow: string;
+  hour: number;
+  minute: number;
+  start: Date;
+} {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: TIME_ZONE,
     year: 'numeric',
@@ -49,15 +79,31 @@ function startOfToday(now: Date): { day: string; start: Date } {
     hourCycle: 'h23',
   }).formatToParts(now);
   const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  const [y, m, d] = [get('year'), get('month'), get('day')];
-  const localAsUtc = Date.UTC(y, m - 1, d, get('hour'), get('minute'), get('second'));
+  const [y, m, d, hour, minute, second] = [
+    get('year'),
+    get('month'),
+    get('day'),
+    get('hour'),
+    get('minute'),
+    get('second'),
+  ];
+  const localAsUtc = Date.UTC(y, m - 1, d, hour, minute, second);
   const offsetMs = localAsUtc - Math.floor(now.getTime() / 1000) * 1000;
-  const day = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-  return { day, start: new Date(Date.UTC(y, m - 1, d) - offsetMs) };
+  const fmt = (date: Date) =>
+    `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+  const todayUtc = new Date(Date.UTC(y, m - 1, d));
+  const tomorrowUtc = new Date(Date.UTC(y, m - 1, d + 1));
+  return {
+    day: fmt(todayUtc),
+    tomorrow: fmt(tomorrowUtc),
+    hour,
+    minute,
+    start: new Date(todayUtc.getTime() - offsetMs),
+  };
 }
 
 async function dayStartValues(now: Date): Promise<Record<DailyKey, number | null>> {
-  const { day, start } = startOfToday(now);
+  const { day, start } = brusselsClock(now);
   if (dayStartCache?.day === day) return dayStartCache.values;
 
   const ids = DAILY_COUNTERS.map((k) => ENERGY_ENTITIES[k]);
@@ -85,6 +131,48 @@ async function dayStartValues(now: Date): Promise<Record<DailyKey, number | null
   return values;
 }
 
+async function getHaLocation(): Promise<{ lat: number; lon: number } | null> {
+  if (locationCache) return locationCache;
+  const cfg = await haGet<HaConfig>('/api/config');
+  if (typeof cfg.latitude === 'number' && typeof cfg.longitude === 'number') {
+    locationCache = { lat: cfg.latitude, lon: cfg.longitude };
+    return locationCache;
+  }
+  return null;
+}
+
+async function getSolarForecast(now: Date): Promise<SolarForecast | null> {
+  const clock = brusselsClock(now);
+  const settings = solarSettings();
+
+  if (!solarRawCache || now.getTime() - solarRawCache.fetchedAt > SOLAR_CACHE_TTL_MS) {
+    const loc = await getHaLocation();
+    if (!loc) return null;
+
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}` +
+      `&hourly=global_tilted_irradiance&tilt=${settings.tiltDeg}&azimuth=${settings.azimuthDeg}` +
+      `&forecast_days=2&timezone=${encodeURIComponent(TIME_ZONE)}`;
+    const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`Open-Meteo antwoordde met ${res.status}`);
+    const body = (await res.json()) as OpenMeteoResponse;
+    const times = body.hourly?.time ?? [];
+    const gti = body.hourly?.global_tilted_irradiance ?? [];
+    if (times.length === 0) return null;
+    solarRawCache = { fetchedAt: now.getTime(), times, gti };
+  }
+
+  return buildSolarForecast(
+    solarRawCache.times,
+    solarRawCache.gti,
+    clock.day,
+    clock.tomorrow,
+    clock.hour,
+    clock.minute,
+    settings.kwp,
+  );
+}
+
 function diff(current: number | null, start: number | null): number | null {
   if (current === null || start === null) return null;
   return Math.max(0, current - start);
@@ -97,10 +185,14 @@ export async function GET() {
 
   try {
     const now = new Date();
-    const [states, start] = await Promise.all([
+    const [states, start, solar] = await Promise.all([
       haGet<HaState[]>('/api/states'),
       dayStartValues(now).catch((error) => {
         console.error('Home Assistant history ophalen mislukt', error);
+        return null;
+      }),
+      getSolarForecast(now).catch((error) => {
+        console.error('Zonnevoorspelling ophalen mislukt', error);
         return null;
       }),
     ]);
@@ -133,6 +225,7 @@ export async function GET() {
         chargedTodayKWh: today('batteryCharged'),
         dischargedTodayKWh: today('batteryDischarged'),
       },
+      solar,
     };
 
     return NextResponse.json(snapshot);

@@ -1,7 +1,20 @@
-import { formatAmount, formatPower, type EnergySnapshot } from '@/lib/energy/shared';
-
-// Ondergrens waaronder we vermogen als "in rust" beschouwen.
-const IDLE_THRESHOLD_W = 15;
+import {
+  computeApplianceAdvice,
+  computeQuarterPeak,
+  describeBatteryPower,
+  describeGridPower,
+  formatAmount,
+  formatPower,
+  formatSafePower,
+  formatTariff,
+  socBarColor,
+  type AdviceLevel,
+  type ApplianceAdvice,
+  type EnergySnapshot,
+  type PeakGuardStatus,
+  type QuarterPeakGuard,
+  type SolarForecast,
+} from '@/lib/energy/shared';
 
 type EnergyTheme = {
   cardPlain: string;
@@ -27,35 +40,14 @@ function Tile({ label, value, sub, t }: { label: string; value: string; sub?: st
   );
 }
 
-function socColor(soc: number): string {
-  if (soc <= 15) return 'bg-red-500';
-  if (soc <= 40) return 'bg-amber-500';
-  return 'bg-emerald-500';
-}
-
 function GridCard({ powerW, t }: { powerW: number | null; t: EnergyTheme }) {
-  let label = 'Niet beschikbaar';
-  let color = t.muted;
-  let icon = '⚡';
-  if (powerW !== null) {
-    if (powerW > IDLE_THRESHOLD_W) {
-      label = 'Afname van het net';
-      color = t.amber;
-    } else if (powerW < -IDLE_THRESHOLD_W) {
-      label = 'Teruglevering aan het net';
-      color = t.green;
-      icon = '☀️';
-    } else {
-      label = 'In balans';
-      color = t.muted;
-    }
-  }
+  const { label, tone, icon } = describeGridPower(powerW);
   return (
     <div className={`flex items-center gap-6 rounded-2xl px-6 py-6 ${t.cardPlain}`}>
       <span className="text-6xl">{icon}</span>
       <div className="min-w-0">
         <div className={`text-6xl font-light tabular-nums ${t.strong}`}>{powerW === null ? '–' : formatPower(powerW)}</div>
-        <div className={`text-xl font-medium ${color}`}>{label}</div>
+        <div className={`text-xl font-medium ${t[tone]}`}>{label}</div>
       </div>
     </div>
   );
@@ -63,17 +55,7 @@ function GridCard({ powerW, t }: { powerW: number | null; t: EnergyTheme }) {
 
 function BatteryCard({ battery, t }: { battery: EnergySnapshot['battery']; t: EnergyTheme }) {
   const { socPercent, powerW, remainingKWh, capacityKWh } = battery;
-  let status = 'Stand-by';
-  let statusColor = t.muted;
-  if (powerW !== null && powerW < -IDLE_THRESHOLD_W) {
-    status = `Laden · ${formatPower(powerW)}`;
-    statusColor = t.green;
-  } else if (powerW !== null && powerW > IDLE_THRESHOLD_W) {
-    status = `Ontladen · ${formatPower(powerW)}`;
-    statusColor = t.amber;
-  } else if (powerW === null) {
-    status = 'Vermogen onbekend';
-  }
+  const status = describeBatteryPower(powerW);
 
   return (
     <div className={`rounded-2xl px-6 py-6 ${t.cardPlain}`}>
@@ -83,14 +65,14 @@ function BatteryCard({ battery, t }: { battery: EnergySnapshot['battery']; t: En
           <div className={`text-6xl font-light tabular-nums ${t.strong}`}>
             {socPercent === null ? '–' : `${Math.round(socPercent)}%`}
           </div>
-          <div className={`text-xl font-medium ${statusColor}`}>{status}</div>
+          <div className={`text-xl font-medium ${t[status.tone]}`}>{status.label}</div>
         </div>
       </div>
       {socPercent !== null ? (
         <>
           <div className={`mt-5 h-4 overflow-hidden rounded-full ${t.track}`}>
             <div
-              className={`h-full rounded-full transition-all duration-700 ${socColor(socPercent)}`}
+              className={`h-full rounded-full transition-all duration-700 ${socBarColor(socPercent)}`}
               style={{ width: `${Math.min(100, Math.max(0, socPercent))}%` }}
             />
           </div>
@@ -110,6 +92,125 @@ function BatteryCard({ battery, t }: { battery: EnergySnapshot['battery']; t: En
   );
 }
 
+function adviceColor(level: AdviceLevel, t: EnergyTheme): { text: string; border: string; icon: string } {
+  switch (level) {
+    case 'good':
+      return { text: t.green, border: 'border-l-4 border-emerald-500', icon: '✅' };
+    case 'wait':
+      return { text: t.amber, border: 'border-l-4 border-amber-500', icon: '⏱️' };
+    case 'caution':
+      return { text: t.red, border: 'border-l-4 border-red-500', icon: '⚠️' };
+    default:
+      return { text: t.muted, border: '', icon: '💡' };
+  }
+}
+
+function SolarCard({ solar, advice, t }: { solar: SolarForecast; advice: ApplianceAdvice; t: EnergyTheme }) {
+  const style = adviceColor(advice.level, t);
+  return (
+    <div className={`rounded-2xl px-6 py-5 ${t.cardPlain} ${style.border}`}>
+      <div className="flex items-start gap-3">
+        <span className="text-2xl">{style.icon}</span>
+        <div className="min-w-0">
+          <div className={`text-xl font-semibold ${style.text}`}>{advice.title}</div>
+          <div className={`text-base ${t.muted}`}>{advice.detail}</div>
+        </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-3 gap-3">
+        <div>
+          <div className={`text-base ${t.muted}`}>Zon vandaag</div>
+          <div className={`text-2xl font-semibold tabular-nums ${t.primary}`}>
+            {formatAmount(solar.todayTotalKWh, 'kWh')}
+          </div>
+          <div className={`text-sm ${t.subtle}`}>nog {formatAmount(solar.todayRemainingKWh, 'kWh')}</div>
+        </div>
+        <div>
+          <div className={`text-base ${t.muted}`}>Morgen</div>
+          <div className={`text-2xl font-semibold tabular-nums ${t.primary}`}>
+            {formatAmount(solar.tomorrowTotalKWh, 'kWh')}
+          </div>
+          <div className={`text-sm ${t.subtle}`}>verwacht</div>
+        </div>
+        <div>
+          <div className={`text-base ${t.muted}`}>Beste uren</div>
+          <div className={`text-2xl font-semibold tabular-nums ${t.primary}`}>
+            {solar.bestWindow ?? '–'}
+          </div>
+          {solar.peakW > 0 && <div className={`text-sm ${t.subtle}`}>piek ~{formatPower(solar.peakW)}</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function peakStatusMeta(status: PeakGuardStatus, t: EnergyTheme) {
+  switch (status) {
+    case 'exceeded':
+      return { text: 'Nieuwe maandpiek!', textClass: t.red, bar: 'bg-red-500', projBar: 'bg-red-500/40', border: 'border-l-4 border-red-500' };
+    case 'danger':
+      return { text: 'Dreigt boven maandpiek te gaan!', textClass: t.red, bar: 'bg-red-500', projBar: 'bg-red-500/40', border: 'border-l-4 border-red-500' };
+    case 'warning':
+      return { text: 'Dicht bij maandpiek', textClass: t.amber, bar: 'bg-amber-500', projBar: 'bg-amber-500/40', border: 'border-l-4 border-amber-500' };
+    default:
+      return { text: 'Onder de maandpiek', textClass: t.green, bar: 'bg-emerald-500', projBar: 'bg-emerald-500/35', border: '' };
+  }
+}
+
+function PeakGuardCard({ guard, peakMonthW, t }: { guard: QuarterPeakGuard; peakMonthW: number | null; t: EnergyTheme }) {
+  const meta = peakStatusMeta(guard.status, t);
+  const currentPct = Math.min(100, (guard.currentDemandW / guard.referencePeakW) * 100);
+  const projectedPct = Math.min(100, (guard.projectedPeakW / guard.referencePeakW) * 100);
+
+  return (
+    <div className={`rounded-2xl px-6 py-5 ${t.cardPlain} ${meta.border}`}>
+      <div className="flex items-baseline justify-between gap-4">
+        <div className={`text-xl font-medium ${meta.textClass}`}>{meta.text}</div>
+        <div className={`whitespace-nowrap text-lg tabular-nums ${t.muted}`}>
+          Nog {guard.remainingMinutes} min (tot {guard.quarterEndLabel})
+        </div>
+      </div>
+
+      <div className={`relative mt-4 h-4 overflow-hidden rounded-full ${t.track}`}>
+        <div
+          className={`absolute inset-y-0 left-0 rounded-full transition-all duration-700 ${meta.projBar}`}
+          style={{ width: `${projectedPct}%` }}
+        />
+        <div
+          className={`relative h-full rounded-full transition-all duration-700 ${meta.bar}`}
+          style={{ width: `${currentPct}%` }}
+        />
+      </div>
+
+      <div className="mt-4 grid grid-cols-3 gap-3">
+        <div>
+          <div className={`text-base ${t.muted}`}>Voorspeld</div>
+          <div className={`text-2xl font-semibold tabular-nums ${guard.status === 'danger' || guard.status === 'exceeded' ? t.red : t.primary}`}>
+            {formatPower(guard.projectedPeakW)}
+          </div>
+          <div className={`text-sm ${t.subtle}`}>nu {formatPower(guard.currentDemandW)}</div>
+        </div>
+        <div>
+          <div className={`text-base ${t.muted}`}>Nog veilig</div>
+          <div className={`text-2xl font-semibold tabular-nums ${t.primary}`}>
+            {guard.maxSafePowerW === 0 ? '0 W' : formatSafePower(guard.maxSafePowerW)}
+          </div>
+          <div className={`text-sm ${t.subtle}`}>voor rest kwartier</div>
+        </div>
+        <div>
+          <div className={`text-base ${t.muted}`}>{guard.usingMinimumFloor ? 'Grens (min.)' : 'Maandpiek'}</div>
+          <div className={`text-2xl font-semibold tabular-nums ${t.primary}`}>
+            {formatPower(guard.referencePeakW)}
+          </div>
+          {guard.usingMinimumFloor && peakMonthW !== null && (
+            <div className={`text-sm ${t.subtle}`}>piek {formatPower(peakMonthW)}</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; error: string | null; t: EnergyTheme }) {
   if (!data) {
     return (
@@ -119,9 +220,11 @@ export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; 
     );
   }
 
-  const { grid, gas, battery } = data;
-  const tariffLabel = grid.tariff === 1 ? 'Dagtarief' : grid.tariff === 2 ? 'Nachttarief' : null;
-  const updated = new Date(data.updatedAt).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const { grid, gas, battery, solar } = data;
+  const measuredAt = new Date(data.updatedAt);
+  const updated = measuredAt.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const peakGuard = computeQuarterPeak(measuredAt, grid.averageDemandW, grid.powerW, grid.peakMonthW);
+  const advice = computeApplianceAdvice(data, peakGuard, measuredAt.getHours());
 
   return (
     <div className="grid grid-cols-1 content-start gap-8 landscape:grid-cols-2">
@@ -131,32 +234,34 @@ export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; 
           <GridCard powerW={grid.powerW} t={t} />
           <BatteryCard battery={battery} t={t} />
         </div>
+
+        {solar && (
+          <>
+            <h2 className={`mt-8 mb-4 text-2xl font-semibold ${t.heading}`}>☀️ Zonnevoorspelling</h2>
+            <SolarCard solar={solar} advice={advice} t={t} />
+          </>
+        )}
       </div>
 
       <div>
-        <h2 className={`mb-4 text-2xl font-semibold ${t.heading}`}>📅 Vandaag</h2>
+        <h2 className={`mb-4 text-2xl font-semibold ${t.heading}`}>📈 Kwartierpiek-bewaker</h2>
+        {peakGuard ? (
+          <PeakGuardCard guard={peakGuard} peakMonthW={grid.peakMonthW} t={t} />
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <Tile label="Piek deze maand" value={grid.peakMonthW === null ? '–' : formatPower(grid.peakMonthW)} t={t} />
+            <Tile label="Huidig kwartier" value="–" t={t} />
+          </div>
+        )}
+
+        <h2 className={`mt-8 mb-4 text-2xl font-semibold ${t.heading}`}>📅 Vandaag</h2>
         <div className="grid grid-cols-2 gap-3">
           <Tile label="Afgenomen" value={formatAmount(grid.importTodayKWh, 'kWh')} t={t} />
           <Tile label="Teruggeleverd" value={formatAmount(grid.exportTodayKWh, 'kWh')} t={t} />
           <Tile label="Batterij geladen" value={formatAmount(battery.chargedTodayKWh, 'kWh')} t={t} />
           <Tile label="Batterij ontladen" value={formatAmount(battery.dischargedTodayKWh, 'kWh')} t={t} />
           <Tile label="Gas" value={formatAmount(gas.todayM3, 'm³', 2)} t={t} />
-          <Tile label="Tarief" value={tariffLabel ?? '–'} t={t} />
-        </div>
-
-        <h2 className={`mt-8 mb-4 text-2xl font-semibold ${t.heading}`}>📈 Capaciteitstarief</h2>
-        <div className="grid grid-cols-2 gap-3">
-          <Tile
-            label="Piek deze maand"
-            value={grid.peakMonthW === null ? '–' : formatPower(grid.peakMonthW)}
-            t={t}
-          />
-          <Tile
-            label="Huidig kwartier"
-            value={grid.averageDemandW === null ? '–' : formatPower(grid.averageDemandW)}
-            sub={grid.averageDemandW !== null && grid.peakMonthW !== null && grid.averageDemandW > grid.peakMonthW ? 'Boven de maandpiek!' : undefined}
-            t={t}
-          />
+          <Tile label="Tarief" value={formatTariff(grid.tariff)} t={t} />
         </div>
 
         <p className={`mt-6 text-base ${error ? t.red : t.subtle}`}>

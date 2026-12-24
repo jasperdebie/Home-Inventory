@@ -76,6 +76,19 @@ export default function LandingPage() {
               <p className="text-sm text-teal-700 mt-2">Wat er dagelijks, wekelijks of maandelijks moet gebeuren.</p>
             </div>
           </Link>
+
+          <Link
+            href="/energy"
+            className="group rounded-2xl border border-amber-200 bg-amber-50 p-8 min-h-48 flex flex-col justify-between transition-all hover:bg-amber-100 hover:border-amber-300"
+          >
+            <span className="text-4xl">⚡</span>
+            <div>
+              <h2 className="text-2xl font-semibold text-amber-900">Energiebeheer</h2>
+              <p className="text-sm text-amber-700 mt-2">
+                Volg je P1-meter, thuisbatterij, gasverbruik en capaciteitstarief.
+              </p>
+            </div>
+          </Link>
         </div>
 
         <p className="text-center">

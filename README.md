@@ -49,7 +49,7 @@ Het vierde scherm van `/tv-dashboard` toont P1-meter (HomeWizard), gas en de Mar
 | `HA_URL` | `http://192.168.1.51` | `.env.local` en Coolify (runtime) |
 | `HA_TOKEN` | long-lived access token (HA → profiel → Beveiliging) | `.env.local` en Coolify (runtime) |
 
-De gebruikte entity-ID's staan in `src/lib/energy/shared.ts`. "Vandaag"-waarden zijn de huidige meterstand min de stand om middernacht (via de history-API van HA).
+De gebruikte entity-ID's en zonnepanelen-instellingen (standaard 1,5 kWp, Zuid, 35°) staan in `src/lib/energy/shared.ts` (optioneel overschrijfbaar met `SOLAR_KWP`, `SOLAR_TILT`, `SOLAR_AZIMUTH`). "Vandaag"-waarden zijn de huidige meterstand min de stand om middernacht (via de history-API van HA); de zonnevoorspelling gebruikt Open-Meteo op basis van de HA-locatie.
 
 ## Learn More
 

@@ -16,12 +16,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isPeople = pathname === '/people' || pathname.startsWith('/people/');
   const isTvDashboard = pathname === '/tv-dashboard';
   const isTasks = pathname === '/tasks' || pathname.startsWith('/tasks/');
+  const isEnergy = pathname === '/energy' || pathname.startsWith('/energy/');
 
   if (isLogin || isLanding) {
     return <>{children}</>;
   }
 
-  if (isBookLibrary || isCookbook || isFoodDiary || isPeople || isTvDashboard || isTasks) {
+  if (isBookLibrary || isCookbook || isFoodDiary || isPeople || isTvDashboard || isTasks || isEnergy) {
     return <ToastProvider>{children}</ToastProvider>;
   }
 

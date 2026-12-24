@@ -1,0 +1,148 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildSolarForecast,
+  computeApplianceAdvice,
+  computeQuarterPeak,
+  formatSafePower,
+  type EnergySnapshot,
+} from './shared.ts';
+
+describe('computeQuarterPeak', () => {
+  it('returns null when averageDemandW is missing', () => {
+    assert.equal(computeQuarterPeak(new Date('2026-12-24T11:50:00'), null, 1000, 3964), null);
+  });
+
+  it('projects end-of-quarter peak accurately from Fluvius cumulative demand', () => {
+    // 11:50:39 -> 5m39s (339s) verstreken, 561s resterend in kwartier 11:45–12:00.
+    const now = new Date(2026, 11, 24, 11, 50, 39);
+    const guard = computeQuarterPeak(now, 627, 2882, 3964);
+    assert.ok(guard);
+    assert.equal(guard.remainingSeconds, 561);
+    assert.equal(guard.remainingMinutes, 10);
+    assert.equal(guard.referencePeakW, 3964);
+    assert.equal(guard.usingMinimumFloor, false);
+    // 627 + 2882 * (561 / 900) = 2423.45 W
+    assert.equal(Math.round(guard.projectedPeakW), 2423);
+    // (3964 - 627) / (561 / 900) = 5353.48 W
+    assert.equal(Math.round(guard.maxSafePowerW), 5353);
+    assert.equal(guard.status, 'ok');
+  });
+
+  it('flags danger when projected peak exceeds reference peak', () => {
+    // 11:52:30 -> halverwege kwartier (450s over). Huidige stand 1800 W + 5000 W * 0.5 = 4300 W > 3964 W.
+    const now = new Date(2026, 11, 24, 11, 52, 30);
+    const guard = computeQuarterPeak(now, 1800, 5000, 3964);
+    assert.ok(guard);
+    assert.equal(guard.status, 'danger');
+    assert.equal(Math.round(guard.projectedPeakW), 4300);
+  });
+
+  it('flags exceeded when current demand already surpasses reference peak', () => {
+    const now = new Date(2026, 11, 24, 11, 58, 0);
+    const guard = computeQuarterPeak(now, 4100, 500, 3964);
+    assert.ok(guard);
+    assert.equal(guard.status, 'exceeded');
+    assert.equal(guard.maxSafePowerW, 0);
+  });
+
+  it('uses 2500 W minimum capacity floor when monthly peak is lower', () => {
+    const now = new Date(2026, 11, 24, 11, 45, 0);
+    const guard = computeQuarterPeak(now, 0, 2000, 1800);
+    assert.ok(guard);
+    assert.equal(guard.referencePeakW, 2500);
+    assert.equal(guard.usingMinimumFloor, true);
+    assert.equal(guard.status, 'ok');
+  });
+
+  it('ignores solar export (negative powerW) when projecting peak', () => {
+    const now = new Date(2026, 11, 24, 11, 50, 0);
+    const guard = computeQuarterPeak(now, 1000, -2500, 3000);
+    assert.ok(guard);
+    assert.equal(guard.projectedPeakW, 1000);
+  });
+
+  it('caps very large safe power readings cleanly', () => {
+    assert.equal(formatSafePower(15000), '> 12 kW');
+    assert.equal(formatSafePower(Infinity), '> 12 kW');
+    assert.equal(formatSafePower(3200), '3,20 kW');
+  });
+});
+
+describe('buildSolarForecast', () => {
+  it('computes daily totals, remaining kWh and best 2-hour window', () => {
+    const times = [
+      '2026-12-24T10:00',
+      '2026-12-24T11:00',
+      '2026-12-24T12:00',
+      '2026-12-24T13:00',
+      '2026-12-24T14:00',
+      '2026-12-25T12:00',
+    ];
+    // 1.5 kWp * 0.86 = 1.29 W per (W/m2)
+    const gti = [100, 200, 400, 350, 150, 200];
+    const f = buildSolarForecast(times, gti, '2026-12-24', '2026-12-25', 12, 30, 1.5, 0.86);
+
+    assert.equal(f.peakW, Math.round(400 * 1.29)); // 516 W
+    assert.equal(f.currentEstW, 516);
+    assert.equal(f.bestWindow, '12:00–14:00');
+    assert.equal(f.bestWindowStartHour, 12);
+    assert.equal(f.hourlyToday.length, 5);
+    // Remaining at 12:30 = 50% of 12h (258) + 13h (452) + 14h (194) = 904 Wh
+    assert.ok(f.todayRemainingKWh > 0.85 && f.todayRemainingKWh < 0.95);
+    assert.ok(f.tomorrowTotalKWh > 0.25 && f.tomorrowTotalKWh < 0.27);
+  });
+});
+
+describe('computeApplianceAdvice', () => {
+  const baseSnapshot: EnergySnapshot = {
+    updatedAt: '2026-12-24T11:00:00.000Z',
+    grid: {
+      powerW: 200,
+      averageDemandW: 100,
+      peakMonthW: 3964,
+      tariff: 1,
+      importTodayKWh: 3,
+      exportTodayKWh: 0,
+    },
+    gas: { todayM3: 0.5 },
+    battery: {
+      socPercent: 50,
+      powerW: 0,
+      remainingKWh: 2.5,
+      capacityKWh: 5.12,
+      chargedTodayKWh: 0,
+      dischargedTodayKWh: 0,
+    },
+    solar: {
+      kwp: 1.5,
+      todayTotalKWh: 2.2,
+      todayRemainingKWh: 1.8,
+      tomorrowTotalKWh: 0.3,
+      currentEstW: 250,
+      peakW: 500,
+      bestWindow: '12:00–14:00',
+      bestWindowStartHour: 12,
+      hourlyToday: [],
+    },
+  };
+
+  it('prioritizes peak danger over solar availability', () => {
+    const guard = computeQuarterPeak(new Date(2026, 11, 24, 11, 52, 0), 2000, 5000, 3964);
+    const advice = computeApplianceAdvice({ ...baseSnapshot, grid: { ...baseSnapshot.grid, powerW: -500 } }, guard, 12);
+    assert.equal(advice.level, 'caution');
+  });
+
+  it('recommends waiting when best solar window is still ahead', () => {
+    const guard = computeQuarterPeak(new Date(2026, 11, 24, 10, 5, 0), 100, 200, 3964);
+    const advice = computeApplianceAdvice(baseSnapshot, guard, 10);
+    assert.equal(advice.level, 'wait');
+    assert.match(advice.title, /12:00–14:00/);
+  });
+
+  it('recommends running appliances when exporting to the grid', () => {
+    const guard = computeQuarterPeak(new Date(2026, 11, 24, 12, 5, 0), 50, -600, 3964);
+    const advice = computeApplianceAdvice({ ...baseSnapshot, grid: { ...baseSnapshot.grid, powerW: -600 } }, guard, 12);
+    assert.equal(advice.level, 'good');
+  });
+});

@@ -7,7 +7,9 @@ import { Spinner } from '@/components/ui/Spinner';
 import { useEnergy } from '@/lib/hooks/useEnergy';
 import {
   computeApplianceAdvice,
+  computeHousePower,
   computeQuarterPeak,
+  computeSelfConsumption,
   describeBatteryPower,
   describeGridPower,
   formatAmount,
@@ -93,6 +95,9 @@ export default function EnergyPage() {
       : null;
   const advice = data && measuredAt ? computeApplianceAdvice(data, peakGuard, measuredAt.getHours()) : null;
   const currentHour = measuredAt ? measuredAt.getHours() : -1;
+  const housePowerW = data ? computeHousePower(data.grid.powerW, data.pv.powerW, data.battery.powerW) : null;
+  const selfConsumption = data ? computeSelfConsumption(data.pv.todayKWh, data.grid.exportTodayKWh) : null;
+  const pvActive = data !== null && data.pv.powerW !== null && data.pv.powerW > 0;
 
   return (
     <div className="min-h-screen bg-amber-50/40 px-4 py-6">
@@ -131,6 +136,38 @@ export default function EnergyPage() {
                       {data.grid.powerW === null ? '–' : formatPower(data.grid.powerW)}
                     </div>
                     <div className={`text-sm font-medium ${TONE_CLASS[gridStatus!.tone]}`}>{gridStatus!.label}</div>
+                  </div>
+                </Card>
+
+                <Card className="flex items-center gap-4 p-5">
+                  <span className="text-4xl">☀️</span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium uppercase tracking-wide text-gray-400">Zonnepanelen (SMA)</div>
+                    <div className="text-3xl font-bold tabular-nums text-gray-900">
+                      {data.pv.powerW === null ? '0 W' : formatPower(data.pv.powerW)}
+                    </div>
+                    <div className={`text-sm font-medium ${pvActive ? 'text-emerald-600' : 'text-gray-500'}`}>
+                      {data.pv.todayKWh !== null
+                        ? `${formatAmount(data.pv.todayKWh, 'kWh', 2)} vandaag`
+                        : pvActive
+                          ? 'Produceert zonnestroom'
+                          : 'In rust'}
+                    </div>
+                  </div>
+                </Card>
+
+                <Card className="flex items-center gap-4 p-5">
+                  <span className="text-4xl">🏡</span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium uppercase tracking-wide text-gray-400">Huisverbruik</div>
+                    <div className="text-3xl font-bold tabular-nums text-gray-900">
+                      {housePowerW === null ? '–' : formatPower(housePowerW)}
+                    </div>
+                    <div className="text-sm text-gray-500">
+                      {selfConsumption !== null
+                        ? `${selfConsumption.percent}% eigen zon gebruikt`
+                        : 'Net + zon + batterij'}
+                    </div>
                   </div>
                 </Card>
 
@@ -270,7 +307,11 @@ export default function EnergyPage() {
                       <div className="mt-0.5 text-xl font-bold tabular-nums text-gray-900">
                         {formatAmount(data.solar.todayTotalKWh, 'kWh')}
                       </div>
-                      <div className="text-xs text-gray-400">nog {formatAmount(data.solar.todayRemainingKWh, 'kWh')}</div>
+                      <div className="text-xs text-gray-400">
+                        {data.pv.todayKWh !== null
+                          ? `echt ${formatAmount(data.pv.todayKWh, 'kWh', 2)}`
+                          : `nog ${formatAmount(data.solar.todayRemainingKWh, 'kWh')}`}
+                      </div>
                     </div>
                     <div>
                       <div className="text-xs text-gray-500">Morgen verwacht</div>
@@ -294,7 +335,11 @@ export default function EnergyPage() {
                     <div className="border-t border-gray-100 pt-4">
                       <div className="mb-2 flex items-center justify-between text-xs text-gray-400">
                         <span>Verwachte zon per uur (vandaag)</span>
-                        <span>nu ~{formatPower(data.solar.currentEstW)}</span>
+                        <span>
+                          {data.pv.powerW !== null
+                            ? `nu echt ${formatPower(data.pv.powerW)}`
+                            : `nu ~${formatPower(data.solar.currentEstW)}`}
+                        </span>
                       </div>
                       <div className="flex h-24 items-end gap-1.5">
                         {data.solar.hourlyToday.map((slot) => {
@@ -334,12 +379,20 @@ export default function EnergyPage() {
             <section className="space-y-2">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">📅 Vandaag</h2>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <MetricCard
+                  label="Zon opgewekt"
+                  value={formatAmount(data.pv.todayKWh, 'kWh', 2)}
+                  sub={selfConsumption ? `${selfConsumption.percent}% zelf gebruikt` : undefined}
+                />
                 <MetricCard label="Afgenomen" value={formatAmount(data.grid.importTodayKWh, 'kWh')} />
                 <MetricCard label="Teruggeleverd" value={formatAmount(data.grid.exportTodayKWh, 'kWh')} />
                 <MetricCard label="Batterij geladen" value={formatAmount(data.battery.chargedTodayKWh, 'kWh')} />
                 <MetricCard label="Batterij ontladen" value={formatAmount(data.battery.dischargedTodayKWh, 'kWh')} />
-                <MetricCard label="Gas" value={formatAmount(data.gas.todayM3, 'm³', 2)} />
-                <MetricCard label="Tarief" value={formatTariff(data.grid.tariff)} />
+                <MetricCard
+                  label="Gas"
+                  value={formatAmount(data.gas.todayM3, 'm³', 2)}
+                  sub={formatTariff(data.grid.tariff)}
+                />
               </div>
             </section>
 

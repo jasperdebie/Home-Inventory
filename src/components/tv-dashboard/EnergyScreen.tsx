@@ -1,6 +1,8 @@
 import {
   computeApplianceAdvice,
+  computeHousePower,
   computeQuarterPeak,
+  computeSelfConsumption,
   describeBatteryPower,
   describeGridPower,
   formatAmount,
@@ -105,7 +107,17 @@ function adviceColor(level: AdviceLevel, t: EnergyTheme): { text: string; border
   }
 }
 
-function SolarCard({ solar, advice, t }: { solar: SolarForecast; advice: ApplianceAdvice; t: EnergyTheme }) {
+function SolarCard({
+  solar,
+  pvTodayKWh,
+  advice,
+  t,
+}: {
+  solar: SolarForecast;
+  pvTodayKWh: number | null;
+  advice: ApplianceAdvice;
+  t: EnergyTheme;
+}) {
   const style = adviceColor(advice.level, t);
   return (
     <div className={`rounded-2xl px-6 py-5 ${t.cardPlain} ${style.border}`}>
@@ -123,7 +135,11 @@ function SolarCard({ solar, advice, t }: { solar: SolarForecast; advice: Applian
           <div className={`text-2xl font-semibold tabular-nums ${t.primary}`}>
             {formatAmount(solar.todayTotalKWh, 'kWh')}
           </div>
-          <div className={`text-sm ${t.subtle}`}>nog {formatAmount(solar.todayRemainingKWh, 'kWh')}</div>
+          <div className={`text-sm ${t.subtle}`}>
+            {pvTodayKWh !== null
+              ? `echt ${formatAmount(pvTodayKWh, 'kWh', 2)}`
+              : `nog ${formatAmount(solar.todayRemainingKWh, 'kWh')}`}
+          </div>
         </div>
         <div>
           <div className={`text-base ${t.muted}`}>Morgen</div>
@@ -220,11 +236,13 @@ export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; 
     );
   }
 
-  const { grid, gas, battery, solar } = data;
+  const { grid, gas, battery, pv, solar } = data;
   const measuredAt = new Date(data.updatedAt);
   const updated = measuredAt.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const peakGuard = computeQuarterPeak(measuredAt, grid.averageDemandW, grid.powerW, grid.peakMonthW);
   const advice = computeApplianceAdvice(data, peakGuard, measuredAt.getHours());
+  const housePowerW = computeHousePower(grid.powerW, pv.powerW, battery.powerW);
+  const selfConsumption = computeSelfConsumption(pv.todayKWh, grid.exportTodayKWh);
 
   return (
     <div className="grid grid-cols-1 content-start gap-8 landscape:grid-cols-2">
@@ -232,13 +250,27 @@ export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; 
         <h2 className={`mb-4 text-2xl font-semibold ${t.heading}`}>🏠 Nu</h2>
         <div className="space-y-3">
           <GridCard powerW={grid.powerW} t={t} />
+          <div className="grid grid-cols-2 gap-3">
+            <Tile
+              label="☀️ Zonnepanelen"
+              value={pv.powerW === null ? '0 W' : formatPower(pv.powerW)}
+              sub={pv.todayKWh !== null ? `${formatAmount(pv.todayKWh, 'kWh', 2)} vandaag` : undefined}
+              t={t}
+            />
+            <Tile
+              label="🏡 Huisverbruik"
+              value={housePowerW === null ? '–' : formatPower(housePowerW)}
+              sub={selfConsumption ? `${selfConsumption.percent}% eigen zon` : undefined}
+              t={t}
+            />
+          </div>
           <BatteryCard battery={battery} t={t} />
         </div>
 
         {solar && (
           <>
             <h2 className={`mt-8 mb-4 text-2xl font-semibold ${t.heading}`}>☀️ Zonnevoorspelling</h2>
-            <SolarCard solar={solar} advice={advice} t={t} />
+            <SolarCard solar={solar} pvTodayKWh={pv.todayKWh} advice={advice} t={t} />
           </>
         )}
       </div>
@@ -256,12 +288,17 @@ export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; 
 
         <h2 className={`mt-8 mb-4 text-2xl font-semibold ${t.heading}`}>📅 Vandaag</h2>
         <div className="grid grid-cols-2 gap-3">
+          <Tile
+            label="Zon opgewekt"
+            value={formatAmount(pv.todayKWh, 'kWh', 2)}
+            sub={selfConsumption ? `${selfConsumption.percent}% zelf gebruikt` : undefined}
+            t={t}
+          />
           <Tile label="Afgenomen" value={formatAmount(grid.importTodayKWh, 'kWh')} t={t} />
           <Tile label="Teruggeleverd" value={formatAmount(grid.exportTodayKWh, 'kWh')} t={t} />
           <Tile label="Batterij geladen" value={formatAmount(battery.chargedTodayKWh, 'kWh')} t={t} />
           <Tile label="Batterij ontladen" value={formatAmount(battery.dischargedTodayKWh, 'kWh')} t={t} />
-          <Tile label="Gas" value={formatAmount(gas.todayM3, 'm³', 2)} t={t} />
-          <Tile label="Tarief" value={formatTariff(grid.tariff)} t={t} />
+          <Tile label="Gas" value={formatAmount(gas.todayM3, 'm³', 2)} sub={formatTariff(grid.tariff)} t={t} />
         </div>
 
         <p className={`mt-6 text-base ${error ? t.red : t.subtle}`}>

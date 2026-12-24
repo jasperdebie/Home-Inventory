@@ -20,12 +20,24 @@ export const ENERGY_ENTITIES = {
   batteryDischargingPower: 'sensor.fitnessruimte_venuse_3_0_marstek_discharging_power',
   batteryCharged: 'sensor.fitnessruimte_venuse_3_0_marstek_charged_energy',
   batteryDischarged: 'sensor.fitnessruimte_venuse_3_0_marstek_discharged_energy',
+
+  // SMA Sunny Boy 1.5 (integratie "SMA Solar").
+  pvPower: 'sensor.sn_1930103307_grid_power',
+  pvDailyYieldWh: 'sensor.sn_1930103307_daily_yield',
+  pvTotalYieldKWh: 'sensor.sn_1930103307_total_yield',
 } as const;
 
 export type EnergyEntityKey = keyof typeof ENERGY_ENTITIES;
 
 // Tellers waarvan we het verbruik "vandaag" berekenen (stand nu - stand om middernacht).
-export const DAILY_COUNTERS = ['gridImport', 'gridExport', 'gas', 'batteryCharged', 'batteryDischarged'] as const satisfies readonly EnergyEntityKey[];
+export const DAILY_COUNTERS = [
+  'gridImport',
+  'gridExport',
+  'gas',
+  'batteryCharged',
+  'batteryDischarged',
+  'pvTotalYieldKWh',
+] as const satisfies readonly EnergyEntityKey[];
 
 // Standaard zonnepanelen-configuratie voor de zonnevoorspelling (Open-Meteo GTI).
 // Azimut volgens Open-Meteo: 0 = Zuid, -90 = Oost, 90 = West, 180 = Noord.
@@ -76,6 +88,10 @@ export type EnergySnapshot = {
     capacityKWh: number | null;
     chargedTodayKWh: number | null;
     dischargedTodayKWh: number | null;
+  };
+  pv: {
+    powerW: number | null;
+    todayKWh: number | null;
   };
   solar: SolarForecast | null;
 };
@@ -305,7 +321,7 @@ export function computeApplianceAdvice(
   peakGuard: QuarterPeakGuard | null,
   currentHour: number,
 ): ApplianceAdvice {
-  const { grid, battery, solar } = snapshot;
+  const { grid, battery, pv, solar } = snapshot;
 
   // 1. Piekgevaar gaat altijd voor op capaciteitstarief.
   if (peakGuard && (peakGuard.status === 'exceeded' || peakGuard.status === 'danger')) {
@@ -325,17 +341,20 @@ export function computeApplianceAdvice(
     };
   }
 
-  // 3. Batterij goed gevuld en/of flinke zonneproductie bezig.
-  const strongSunNow = solar !== null && solar.currentEstW >= solar.kwp * 300;
+  // 3. Batterij goed gevuld en/of flinke zonneproductie bezig (gemeten of voorspeld).
+  const kwp = solar?.kwp ?? SOLAR_CONFIG.kwp;
+  const livePvW = pv.powerW ?? 0;
+  const strongSunNow = livePvW >= kwp * 300 || (solar !== null && solar.currentEstW >= kwp * 300);
   const batteryHigh = battery.socPercent !== null && battery.socPercent >= 75;
   if (strongSunNow || (batteryHigh && solar !== null && solar.todayRemainingKWh >= 0.4)) {
     const parts: string[] = [];
+    if (livePvW >= 150) parts.push(`zonnepanelen leveren nu ${formatPower(livePvW)}`);
     if (battery.socPercent !== null) parts.push(`batterij op ${Math.round(battery.socPercent)}%`);
     if (solar && solar.todayRemainingKWh >= 0.1) parts.push(`nog ${formatAmount(solar.todayRemainingKWh, 'kWh')} zon verwacht`);
     return {
       level: 'good',
       title: 'Goed moment voor wasmachine of vaatwasser',
-      detail: parts.length > 0 ? `${parts[0][0].toUpperCase()}${parts[0].slice(1)}${parts[1] ? ` en ${parts[1]}` : ''}.` : 'Voldoende zon en buffer beschikbaar.',
+      detail: parts.length > 0 ? `${parts[0][0].toUpperCase()}${parts[0].slice(1)}${parts.length > 1 ? `, ${parts.slice(1).join(' en ')}` : ''}.` : 'Voldoende zon en buffer beschikbaar.',
     };
   }
 
@@ -374,4 +393,30 @@ export function computeApplianceAdvice(
       ? `Nog ${formatAmount(solar.todayRemainingKWh, 'kWh')} zon verwacht vandaag.`
       : 'Houd de kwartierpiek in de gaten bij grote toestellen.',
   };
+}
+
+/**
+ * Echt totaal huisverbruik (W) = netafname/-injectie + zonneproductie + batterij (ontladen +, laden -).
+ */
+export function computeHousePower(
+  gridPowerW: number | null,
+  pvPowerW: number | null,
+  batteryPowerW: number | null,
+): number | null {
+  if (gridPowerW === null) return null;
+  const total = gridPowerW + Math.max(0, pvPowerW ?? 0) + (batteryPowerW ?? 0);
+  return Math.max(0, Math.round(total));
+}
+
+/**
+ * Zelfconsumptie vandaag: welk deel van de opgewekte zonnestroom zelf gebruikt of opgeslagen is.
+ */
+export function computeSelfConsumption(
+  pvTodayKWh: number | null,
+  exportTodayKWh: number | null,
+): { percent: number; selfUsedKWh: number } | null {
+  if (pvTodayKWh === null || exportTodayKWh === null || pvTodayKWh < 0.05) return null;
+  const selfUsedKWh = Math.max(0, pvTodayKWh - Math.max(0, exportTodayKWh));
+  const percent = Math.min(100, Math.round((selfUsedKWh / pvTodayKWh) * 100));
+  return { percent, selfUsedKWh };
 }

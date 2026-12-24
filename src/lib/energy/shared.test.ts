@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   buildSolarForecast,
   computeApplianceAdvice,
+  computeHousePower,
   computeQuarterPeak,
+  computeSelfConsumption,
   formatSafePower,
   type EnergySnapshot,
 } from './shared.ts';
@@ -114,6 +116,10 @@ describe('computeApplianceAdvice', () => {
       chargedTodayKWh: 0,
       dischargedTodayKWh: 0,
     },
+    pv: {
+      powerW: 200,
+      todayKWh: 1.0,
+    },
     solar: {
       kwp: 1.5,
       todayTotalKWh: 2.2,
@@ -144,5 +150,25 @@ describe('computeApplianceAdvice', () => {
     const guard = computeQuarterPeak(new Date(2026, 11, 24, 12, 5, 0), 50, -600, 3964);
     const advice = computeApplianceAdvice({ ...baseSnapshot, grid: { ...baseSnapshot.grid, powerW: -600 } }, guard, 12);
     assert.equal(advice.level, 'good');
+  });
+});
+
+describe('PV house power and self-consumption', () => {
+  it('computes house power from grid + pv + battery balance', () => {
+    // Zon 1000 W, batterij laadt 600 W (-600), net 0 W -> huis gebruikt 400 W.
+    assert.equal(computeHousePower(0, 1000, -600), 400);
+    // Zon 1200 W, teruglevering 700 W (-700), batterij 0 W -> huis gebruikt 500 W.
+    assert.equal(computeHousePower(-700, 1200, 0), 500);
+    // Avond: zon 0 W, batterij ontlaadt 481 W, net 0 W -> huis gebruikt 481 W.
+    assert.equal(computeHousePower(0, 0, 481), 481);
+    assert.equal(computeHousePower(null, 500, 0), null);
+  });
+
+  it('computes self-consumption percentage safely', () => {
+    const sc = computeSelfConsumption(2.23, 0.23);
+    assert.ok(sc);
+    assert.equal(sc.percent, 90);
+    assert.equal(Math.round(sc.selfUsedKWh * 100) / 100, 2.0);
+    assert.equal(computeSelfConsumption(0.02, 0), null);
   });
 });

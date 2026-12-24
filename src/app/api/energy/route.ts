@@ -206,6 +206,9 @@ export async function GET() {
     const fallbackBatteryPower = charging !== null && discharging !== null ? discharging - charging : null;
     const whToKWh = (wh: number | null) => (wh === null ? null : wh / 1000);
 
+    // SMA Sunny Boy 1.5 levert daily_yield in Wh; bij slaapstand vallen we terug op total_yield vs middernacht.
+    const pvDailyKWh = whToKWh(value('pvDailyYieldWh')) ?? today('pvTotalYieldKWh');
+
     const snapshot: EnergySnapshot = {
       updatedAt: now.toISOString(),
       grid: {
@@ -224,6 +227,10 @@ export async function GET() {
         capacityKWh: whToKWh(value('batteryCapacity')),
         chargedTodayKWh: today('batteryCharged'),
         dischargedTodayKWh: today('batteryDischarged'),
+      },
+      pv: {
+        powerW: value('pvPower'),
+        todayKWh: pvDailyKWh,
       },
       solar,
     };

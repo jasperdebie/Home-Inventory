@@ -5,6 +5,7 @@ import {
   computeSelfConsumption,
   describeBatteryPower,
   describeGridPower,
+  describeHouseSources,
   formatAmount,
   formatPower,
   formatSafePower,
@@ -241,7 +242,9 @@ export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; 
   const updated = measuredAt.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const peakGuard = computeQuarterPeak(measuredAt, grid.averageDemandW, grid.powerW, grid.peakMonthW);
   const advice = computeApplianceAdvice(data, peakGuard, measuredAt.getHours());
-  const housePowerW = computeHousePower(grid.powerW, pv.powerW, battery.powerW);
+  const batteryOnline = battery.socPercent !== null;
+  const housePowerW = computeHousePower(grid.powerW, pv.powerW, battery.powerW, batteryOnline);
+  const houseSources = describeHouseSources(grid.powerW, pv.powerW, battery.powerW, batteryOnline);
   const selfConsumption = computeSelfConsumption(pv.todayKWh, grid.exportTodayKWh);
 
   return (
@@ -258,9 +261,9 @@ export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; 
               t={t}
             />
             <Tile
-              label="🏡 Huisverbruik"
+              label="🏡 Totaal verbruik huis"
               value={housePowerW === null ? '–' : formatPower(housePowerW)}
-              sub={selfConsumption ? `${selfConsumption.percent}% eigen zon` : undefined}
+              sub={houseSources}
               t={t}
             />
           </div>

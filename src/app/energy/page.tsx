@@ -12,6 +12,7 @@ import {
   computeSelfConsumption,
   describeBatteryPower,
   describeGridPower,
+  describeHouseSources,
   formatAmount,
   formatPower,
   formatSafePower,
@@ -95,7 +96,13 @@ export default function EnergyPage() {
       : null;
   const advice = data && measuredAt ? computeApplianceAdvice(data, peakGuard, measuredAt.getHours()) : null;
   const currentHour = measuredAt ? measuredAt.getHours() : -1;
-  const housePowerW = data ? computeHousePower(data.grid.powerW, data.pv.powerW, data.battery.powerW) : null;
+  const batteryOnline = data !== null && data.battery.socPercent !== null;
+  const housePowerW = data
+    ? computeHousePower(data.grid.powerW, data.pv.powerW, data.battery.powerW, batteryOnline)
+    : null;
+  const houseSources = data
+    ? describeHouseSources(data.grid.powerW, data.pv.powerW, data.battery.powerW, batteryOnline)
+    : '';
   const selfConsumption = data ? computeSelfConsumption(data.pv.todayKWh, data.grid.exportTodayKWh) : null;
   const pvActive = data !== null && data.pv.powerW !== null && data.pv.powerW > 0;
 
@@ -148,7 +155,7 @@ export default function EnergyPage() {
                     </div>
                     <div className={`text-sm font-medium ${pvActive ? 'text-emerald-600' : 'text-gray-500'}`}>
                       {data.pv.todayKWh !== null
-                        ? `${formatAmount(data.pv.todayKWh, 'kWh', 2)} vandaag`
+                        ? `${formatAmount(data.pv.todayKWh, 'kWh', 2)} vandaag${selfConsumption ? ` · ${selfConsumption.percent}% eigen gebruik` : ''}`
                         : pvActive
                           ? 'Produceert zonnestroom'
                           : 'In rust'}
@@ -159,15 +166,11 @@ export default function EnergyPage() {
                 <Card className="flex items-center gap-4 p-5">
                   <span className="text-4xl">🏡</span>
                   <div className="min-w-0">
-                    <div className="text-xs font-medium uppercase tracking-wide text-gray-400">Huisverbruik</div>
+                    <div className="text-xs font-medium uppercase tracking-wide text-gray-400">Totaal verbruik huis</div>
                     <div className="text-3xl font-bold tabular-nums text-gray-900">
                       {housePowerW === null ? '–' : formatPower(housePowerW)}
                     </div>
-                    <div className="text-sm text-gray-500">
-                      {selfConsumption !== null
-                        ? `${selfConsumption.percent}% eigen zon gebruikt`
-                        : 'Net + zon + batterij'}
-                    </div>
+                    <div className="text-sm text-gray-500">{houseSources}</div>
                   </div>
                 </Card>
 

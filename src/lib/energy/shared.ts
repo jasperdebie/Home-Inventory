@@ -397,15 +397,43 @@ export function computeApplianceAdvice(
 
 /**
  * Echt totaal huisverbruik (W) = netafname/-injectie + zonneproductie + batterij (ontladen +, laden -).
+ * Geeft null terug als de batterijdata ontbreekt, zodat er geen foutieve 0 W wordt getoond.
  */
 export function computeHousePower(
   gridPowerW: number | null,
   pvPowerW: number | null,
   batteryPowerW: number | null,
+  batteryOnline: boolean = true,
 ): number | null {
-  if (gridPowerW === null) return null;
-  const total = gridPowerW + Math.max(0, pvPowerW ?? 0) + (batteryPowerW ?? 0);
+  if (gridPowerW === null || !batteryOnline || batteryPowerW === null) return null;
+  const total = gridPowerW + Math.max(0, pvPowerW ?? 0) + batteryPowerW;
   return Math.max(0, Math.round(total));
+}
+
+/**
+ * Korte uitleg onder "Totaal verbruik huis": waar komt de stroom nu vandaan?
+ */
+export function describeHouseSources(
+  gridPowerW: number | null,
+  pvPowerW: number | null,
+  batteryPowerW: number | null,
+  batteryOnline: boolean = true,
+): string {
+  if (!batteryOnline || batteryPowerW === null) return 'Wacht op batterijdata';
+  if (gridPowerW === null) return 'Niet beschikbaar';
+
+  const sources: string[] = [];
+  if (gridPowerW > IDLE_THRESHOLD_W) sources.push('net');
+  if (pvPowerW !== null && pvPowerW > IDLE_THRESHOLD_W) sources.push('zon');
+  if (batteryPowerW > IDLE_THRESHOLD_W) sources.push('batterij');
+
+  if (sources.length === 0) return 'Zon · batterij · net';
+  if (sources.length === 1) {
+    if (sources[0] === 'net') return 'Volledig van het net';
+    if (sources[0] === 'zon') return 'Volledig uit zonnepanelen';
+    return 'Volledig uit batterij';
+  }
+  return `Uit ${sources.join(' + ')}`;
 }
 
 /**

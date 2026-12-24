@@ -6,6 +6,7 @@ import {
   computeHousePower,
   computeQuarterPeak,
   computeSelfConsumption,
+  describeHouseSources,
   formatSafePower,
   type EnergySnapshot,
 } from './shared.ts';
@@ -162,6 +163,16 @@ describe('PV house power and self-consumption', () => {
     // Avond: zon 0 W, batterij ontlaadt 481 W, net 0 W -> huis gebruikt 481 W.
     assert.equal(computeHousePower(0, 0, 481), 481);
     assert.equal(computeHousePower(null, 500, 0), null);
+    // Batterij offline -> geen foutieve 0 W tonen.
+    assert.equal(computeHousePower(-72, 37, 0, false), null);
+  });
+
+  it('describes active power sources clearly', () => {
+    assert.equal(describeHouseSources(-72, 37, 0, false), 'Wacht op batterijdata');
+    assert.equal(describeHouseSources(500, 0, 0, true), 'Volledig van het net');
+    assert.equal(describeHouseSources(0, 400, 0, true), 'Volledig uit zonnepanelen');
+    assert.equal(describeHouseSources(0, 0, 600, true), 'Volledig uit batterij');
+    assert.equal(describeHouseSources(800, 100, 500, true), 'Uit net + zon + batterij');
   });
 
   it('computes self-consumption percentage safely', () => {

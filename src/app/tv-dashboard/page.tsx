@@ -11,6 +11,8 @@ import { useToast } from '@/components/ui/Toast';
 import { categoryDef, compareTasks, dueGroup, dueLabel, type Task } from '@/lib/tasks/shared';
 import { buildUpcoming, daysUntil, toDateKey, type UpcomingEntry } from '@/lib/people/shared';
 import { relativeDayLabel } from '@/components/people/UpcomingList';
+import { useEnergy } from '@/lib/hooks/useEnergy';
+import { EnergyScreen } from '@/components/tv-dashboard/EnergyScreen';
 
 const EXPIRY_WINDOW_DAYS = 7;
 const UPCOMING_WINDOW_DAYS = 30;
@@ -32,9 +34,11 @@ const BURN_IN_OFFSETS = [
   [-3, -2],
 ];
 
-const SCREEN_LABELS = ['Binnenkort', 'Voorraad', 'Boodschappen'] as const;
-type ScreenIndex = 0 | 1 | 2;
-const LAST_SCREEN: ScreenIndex = 2;
+const SCREEN_LABELS = ['Binnenkort', 'Voorraad', 'Boodschappen', 'Energie'] as const;
+type ScreenIndex = 0 | 1 | 2 | 3;
+const SCREENS = [0, 1, 2, 3] as const;
+const LAST_SCREEN: ScreenIndex = 3;
+const ENERGY_SCREEN: ScreenIndex = 3;
 
 type ThemeMode = 'auto' | 'light' | 'dark';
 
@@ -58,6 +62,7 @@ const DARK = {
   toggle: 'bg-neutral-900 text-neutral-300 hover:bg-neutral-800',
   dotActive: 'bg-white',
   dotIdle: 'bg-neutral-700',
+  track: 'bg-neutral-800',
   birthdayToday: 'border-rose-400 bg-rose-950/60 hover:bg-rose-950',
   birthdaySoon: 'border-rose-500/70 bg-neutral-900 hover:bg-neutral-800',
   bringUrgent: 'border-amber-400 bg-amber-950/50 hover:bg-amber-950',
@@ -66,6 +71,7 @@ const DARK = {
   red: 'text-red-400',
   orange: 'text-orange-400',
   yellow: 'text-yellow-300',
+  green: 'text-emerald-400',
 };
 
 type Theme = typeof DARK;
@@ -84,6 +90,7 @@ const LIGHT: Theme = {
   toggle: 'bg-white text-stone-600 hover:bg-stone-50 shadow-sm',
   dotActive: 'bg-stone-800',
   dotIdle: 'bg-stone-300',
+  track: 'bg-stone-200',
   birthdayToday: 'border-rose-400 bg-rose-100 hover:bg-rose-200',
   birthdaySoon: 'border-rose-400 bg-white hover:bg-stone-50 shadow-sm',
   bringUrgent: 'border-amber-400 bg-amber-100 hover:bg-amber-200',
@@ -92,6 +99,7 @@ const LIGHT: Theme = {
   red: 'text-red-600',
   orange: 'text-orange-600',
   yellow: 'text-yellow-700',
+  green: 'text-emerald-600',
 };
 
 function loadThemeMode(): ThemeMode {
@@ -279,6 +287,7 @@ function Dashboard({ now }: { now: Date }) {
   const [themeMode, setThemeMode] = useState<ThemeMode>(loadThemeMode);
   const [wakeUntil, setWakeUntil] = useState(0);
   const touchStartX = useRef<number | null>(null);
+  const { data: energy, error: energyError } = useEnergy(screen === ENERGY_SCREEN);
 
   useEffect(() => {
     const refresh = setInterval(() => {
@@ -416,10 +425,10 @@ function Dashboard({ now }: { now: Date }) {
 
         <div className="relative flex-1 overflow-hidden">
           <div
-            className="flex h-full w-[300%] transition-transform duration-300 ease-out"
-            style={{ transform: `translateX(-${(screen * 100) / 3}%)` }}
+            className="flex h-full w-[400%] transition-transform duration-300 ease-out"
+            style={{ transform: `translateX(-${(screen * 100) / SCREENS.length}%)` }}
           >
-            <section className="grid h-full w-1/3 shrink-0 grid-cols-1 content-start gap-8 overflow-y-auto px-8 pb-16 landscape:grid-cols-2">
+            <section className="grid h-full w-1/4 shrink-0 grid-cols-1 content-start gap-8 overflow-y-auto px-8 pb-16 landscape:grid-cols-2">
               {dueTasks.length > 0 && (
                 <div className="landscape:col-span-2">
                   <SectionTitle icon="✅" title="Te doen" count={dueTasks.length} t={t} />
@@ -476,7 +485,7 @@ function Dashboard({ now }: { now: Date }) {
               </div>
             </section>
 
-            <section className="h-full w-1/3 shrink-0 overflow-y-auto px-8 pb-16">
+            <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
               <SectionTitle icon="⏳" title="Bijna over datum" count={expiring.length} t={t} />
               {expiring.length === 0 ? (
                 <EmptyState text="Niets vervalt deze week. 👍" t={t} />
@@ -503,7 +512,7 @@ function Dashboard({ now }: { now: Date }) {
               )}
             </section>
 
-            <section className="h-full w-1/3 shrink-0 overflow-y-auto px-8 pb-16">
+            <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
               <SectionTitle icon="🛒" title="Boodschappen" count={shoppingCount} t={t} />
               {shoppingCount === 0 && totalLowPrio === 0 ? (
                 <EmptyState text="Niets nodig. 🎉" t={t} />
@@ -537,12 +546,16 @@ function Dashboard({ now }: { now: Date }) {
                 </>
               )}
             </section>
+
+            <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
+              <EnergyScreen data={energy} error={energyError} t={t} />
+            </section>
           </div>
         </div>
       </div>
 
       <div className="absolute bottom-5 left-0 right-0 flex justify-center gap-3">
-        {([0, 1, 2] as const).map((i) => (
+        {SCREENS.map((i) => (
           <button
             key={i}
             aria-label={`Scherm ${i + 1}`}

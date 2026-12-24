@@ -40,6 +40,17 @@ De app heeft een persistente map waarin geüploade afbeeldingen (foto's van rece
 
 > Backups: de afbeeldingen zitten niet in de databank, enkel de verwijzingen ernaar. Het Coolify-volume wordt meegenomen in de volledige Proxmox-backup van de Coolify-VM.
 
+## Home Assistant (Energie-scherm op het TV-dashboard)
+
+Het vierde scherm van `/tv-dashboard` toont P1-meter (HomeWizard), gas en de Marstek-thuisbatterij. De server haalt de data op via `/api/energy`; het token komt nooit in de browser.
+
+| Variabele | Voorbeeld | Waar |
+|-----------|-----------|------|
+| `HA_URL` | `http://192.168.1.51` | `.env.local` en Coolify (runtime) |
+| `HA_TOKEN` | long-lived access token (HA → profiel → Beveiliging) | `.env.local` en Coolify (runtime) |
+
+De gebruikte entity-ID's staan in `src/lib/energy/shared.ts`. "Vandaag"-waarden zijn de huidige meterstand min de stand om middernacht (via de history-API van HA).
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

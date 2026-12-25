@@ -117,6 +117,7 @@ export default function EnergyPage() {
   const { toast } = useToast();
   const [savingDischarge, setSavingDischarge] = useState<number | null>(null);
   const [savingBuffer, setSavingBuffer] = useState(false);
+  const [savingCar, setSavingCar] = useState(false);
   const [savingAuto, setSavingAuto] = useState<EnergyAutomationKey | null>(null);
 
   const measuredAt = data ? new Date(data.updatedAt) : null;
@@ -181,6 +182,32 @@ export default function EnergyPage() {
       toast('Geen verbinding met de server', 'error');
     } finally {
       setSavingBuffer(false);
+    }
+  }
+
+  async function toggleCarCharging(charging: boolean) {
+    setSavingCar(true);
+    try {
+      const res = await fetch('/api/energy/battery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ carChargingHome: charging }),
+      });
+      const body = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toast(body.error ?? 'Auto-laadstatus aanpassen mislukt', 'error');
+      } else {
+        toast(
+          charging
+            ? '🚗 Auto aan het opladen · thuisbatterij beschermd (0 W)'
+            : '✓ Auto opladen uit · normale batterijsturing hervat',
+        );
+        setTimeout(() => void refetch(), 1500);
+      }
+    } catch {
+      toast('Geen verbinding met de server', 'error');
+    } finally {
+      setSavingCar(false);
     }
   }
 
@@ -275,6 +302,48 @@ export default function EnergyPage() {
               </Card>
 
               <BatteryCountdownBanner action={data.battery.pendingAction} onComplete={() => void refetch()} />
+
+              <Card
+                className={`flex flex-wrap items-center justify-between gap-3 p-4 ${
+                  data.carChargingHome ? 'border-sky-300 bg-sky-50/70' : ''
+                }`}
+              >
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="text-2xl">🚗</span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-gray-900">Auto aan het opladen (thuis)</span>
+                      {data.carChargingHome && (
+                        <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                          Actief
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      {data.carChargingHome
+                        ? 'Thuisbatterij gepauzeerd (0 W) zodat ze niet leegloopt in je bedrijfswagen · gaat automatisch uit na 2 min onder 1 kW.'
+                        : 'Zet aan zodra je de ID.7 inplugt — pauzeert je thuisbatterij (0 W) en gaat automatisch uit na 2 min onder 1 kW.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={data.carChargingHome}
+                  aria-label="Auto aan het opladen"
+                  disabled={savingCar}
+                  onClick={() => void toggleCarCharging(!data.carChargingHome)}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-40 ${
+                    data.carChargingHome ? 'bg-sky-600' : 'bg-gray-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                      data.carChargingHome ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </Card>
             </section>
 
             {costs && (

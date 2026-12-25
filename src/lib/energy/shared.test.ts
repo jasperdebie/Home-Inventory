@@ -152,6 +152,7 @@ describe('computeApplianceAdvice', () => {
       bestWindowStartHour: 12,
       hourlyToday: [],
     },
+    carChargingHome: false,
     automations: [],
   };
 
@@ -243,6 +244,7 @@ describe('computeCostSummary & computeDayStrategy', () => {
       bestWindowStartHour: null,
       hourlyToday: [],
     },
+    carChargingHome: false,
     automations: [],
   };
 

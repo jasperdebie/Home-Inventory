@@ -314,15 +314,22 @@ export async function GET() {
       lastBatteryCache = { seenAt: now.getTime(), data: battery };
     }
 
-    // Check of de 1-minuut relock- of 20s unlock-timer van `energie_piek_ontgrendeling` nu loopt.
+    // Check of de 30s relock- of 20s unlock-timer van `energie_piek_ontgrendeling` nu loopt.
     const gridPowerW = value('gridPower');
+    const carChargingHome = stateById.get(ENERGY_ENTITIES.carChargingHome) === 'on';
     const peakUnlockEnabled = automations.find((a) => a.key === 'peakUnlock')?.enabled === true;
     const monthNum = Number(brusselsClock(now).day.slice(5, 7));
     const isWinterOrCloudy =
       [11, 12, 1, 2].includes(monthNum) || (solar !== null && solar.todayTotalKWh < 3.5);
 
     let pendingKind: 'relock' | 'unlock' | null = null;
-    if (peakUnlockEnabled && !battery.bufferChargingActive && gridPowerW !== null && battery.socPercent !== null) {
+    if (
+      peakUnlockEnabled &&
+      !carChargingHome &&
+      !battery.bufferChargingActive &&
+      gridPowerW !== null &&
+      battery.socPercent !== null
+    ) {
       if (
         battery.maxDischargeW !== null &&
         battery.maxDischargeW > 0 &&
@@ -359,6 +366,7 @@ export async function GET() {
         todayKWh: pvDailyKWh,
       },
       solar,
+      carChargingHome,
       automations,
     };
 

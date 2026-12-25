@@ -379,7 +379,17 @@ export function EnergyFlowDiagram({ data, dark = false, variant = 'app' }: Energ
           <div className={`text-xs sm:text-sm ${muted}`}>{gridLabelShort}</div>
         </div>
 
-        <div className="flex justify-center">
+        <div className="flex flex-col items-center gap-1.5">
+          {data.carChargingHome && (
+            <div
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+                dark ? 'bg-sky-950/90 text-sky-300 border border-sky-700/60' : 'bg-sky-50 text-sky-800 border border-sky-200'
+              }`}
+            >
+              <span>🚗</span>
+              <span>Auto laadt</span>
+            </div>
+          )}
           <div className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${pillBg}`}>
             <span>🔥</span>
             <span className="hidden sm:inline">Gas vandaag</span>

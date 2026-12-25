@@ -32,11 +32,28 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'HA_URL en/of HA_TOKEN zijn niet ingesteld' }, { status: 503 });
   }
 
-  let body: { maxDischargeW?: unknown; bufferCharge?: unknown };
+  let body: { maxDischargeW?: unknown; bufferCharge?: unknown; carChargingHome?: unknown };
   try {
-    body = (await request.json()) as { maxDischargeW?: unknown; bufferCharge?: unknown };
+    body = (await request.json()) as { maxDischargeW?: unknown; bufferCharge?: unknown; carChargingHome?: unknown };
   } catch {
     return NextResponse.json({ error: 'Ongeldige JSON-body' }, { status: 400 });
+  }
+
+  // 0. Schakelaar "Auto aan het opladen (thuis)" aan/uit zetten in Home Assistant.
+  if (typeof body.carChargingHome === 'boolean') {
+    try {
+      const service = body.carChargingHome ? 'turn_on' : 'turn_off';
+      const res = await callHaService(url, token, 'input_boolean', service, {
+        entity_id: ENERGY_ENTITIES.carChargingHome,
+      });
+      if (!res.ok) {
+        return NextResponse.json({ error: `Home Assistant antwoordde met ${res.status}` }, { status: 502 });
+      }
+      return NextResponse.json({ ok: true, carChargingHome: body.carChargingHome });
+    } catch (error) {
+      console.error('Auto opladen schakelen mislukt', error);
+      return NextResponse.json({ error: 'Kan Home Assistant niet bereiken' }, { status: 502 });
+    }
   }
 
   // 1. Handmatig piekbuffer bijladen starten of stoppen via Modbus TCP.

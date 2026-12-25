@@ -29,6 +29,9 @@ export const ENERGY_ENTITIES = {
   pvPower: 'sensor.sn_1930103307_grid_power',
   pvDailyYieldWh: 'sensor.sn_1930103307_daily_yield',
   pvTotalYieldKWh: 'sensor.sn_1930103307_total_yield',
+
+  // Handmatige / automatische schakelaar voor thuisladen bedrijfswagen (VW ID.7).
+  carChargingHome: 'input_boolean.auto_aan_het_opladen',
 } as const;
 
 export type EnergyEntityKey = keyof typeof ENERGY_ENTITIES;
@@ -104,6 +107,13 @@ export type BatteryPendingAction = {
 };
 
 export const ENERGY_AUTOMATIONS = [
+  {
+    key: 'carChargingProtect',
+    entityId: 'automation.energie_thuisbatterij_beschermen_tijdens_autoladen',
+    icon: '🚗',
+    label: 'Thuisbatterij beschermen tijdens autoladen',
+    description: 'Zet de batterij op 0 W zodra "Auto aan het opladen" aanstaat en schakelt die knop automatisch uit na 2 min onder 1 kW.',
+  },
   {
     key: 'peakBufferCharge',
     entityId: 'automation.energie_piekbuffer_bijladen_modbus_tcp',
@@ -199,6 +209,7 @@ export type EnergySnapshot = {
     todayKWh: number | null;
   };
   solar: SolarForecast | null;
+  carChargingHome: boolean;
   automations: AutomationStatus[];
 };
 

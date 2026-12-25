@@ -16,10 +16,12 @@ export function PersonCard({
   person,
   household,
   today,
+  cardReceived = false,
 }: {
   person: PersonSummary;
   household: Household | null;
   today: Date;
+  cardReceived?: boolean;
 }) {
   const next = personNextDate(person, today);
   const subtitle = [person.group_name, household?.name].filter(Boolean).join(' · ');
@@ -47,6 +49,11 @@ export function PersonCard({
               {rt.icon} {person.open_counts[rt.type]}
             </Badge>
           ) : null,
+        )}
+        {cardReceived && (
+          <Badge>
+            <span title="Kerstkaartje ontvangen" aria-label="Kerstkaartje ontvangen">🎄</span>
+          </Badge>
         )}
         {missing.map((m) => (
           <span

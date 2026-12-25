@@ -15,13 +15,14 @@ import { ReminderFormDialog } from '@/components/people/ReminderFormDialog';
 import { GiftIdeaSection } from '@/components/people/GiftIdeaSection';
 import { HistorySection } from '@/components/people/HistorySection';
 import { HouseholdSection } from '@/components/people/HouseholdSection';
-import { currentAge } from '@/lib/people/shared';
+import { currentAge, currentCardYear, hasCard } from '@/lib/people/shared';
 
 export default function PersonDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
   const { toast } = useToast();
-  const { groups, households, createHousehold, updateHousehold, deleteHousehold } = usePeople();
+  const { groups, households, cards, setChristmasCard, createHousehold, updateHousehold, deleteHousehold } = usePeople();
+  const cardYear = currentCardYear(new Date());
   const {
     loading, person, groupName, reminders, giftIdeas, household, housemates, refetch,
     updatePerson, deletePerson,
@@ -101,6 +102,13 @@ export default function PersonDetailPage({ params }: { params: Promise<{ id: str
             household={household}
             housemates={housemates}
             households={households}
+            cardYear={cardYear}
+            cardReceived={household ? hasCard(cards, household.id, cardYear) : false}
+            onToggleCard={async (received) => {
+              if (!household) return;
+              const error = await setChristmasCard(household.id, cardYear, received);
+              if (error) toast(error, 'error');
+            }}
             onSelect={async (householdId) => {
               const error = await updatePerson({ household_id: householdId });
               if (error) toast(error, 'error');

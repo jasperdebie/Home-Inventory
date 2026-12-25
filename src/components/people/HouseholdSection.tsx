@@ -18,10 +18,14 @@ interface Props {
   onCreate: (input: HouseholdInput) => Promise<string | null>;
   onUpdate: (input: HouseholdInput) => Promise<string | null>;
   onDelete: () => Promise<string | null>;
+  cardYear: number;
+  cardReceived: boolean;
+  onToggleCard: (received: boolean) => void;
 }
 
 export function HouseholdSection({
   personName, household, housemates, households, onSelect, onCreate, onUpdate, onDelete,
+  cardYear, cardReceived, onToggleCard,
 }: Props) {
   const [dialog, setDialog] = useState<'new' | 'edit' | null>(null);
 
@@ -70,6 +74,15 @@ export function HouseholdSection({
               🧭 Route
             </a>
           )}
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              checked={cardReceived}
+              onChange={(e) => onToggleCard(e.target.checked)}
+              className="accent-rose-500"
+            />
+            🎄 Kerstkaartje {cardYear} ontvangen
+          </label>
           {housemates.length > 0 && (
             <p className="text-sm text-gray-600">
               Woont samen met:{' '}

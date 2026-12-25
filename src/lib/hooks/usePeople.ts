@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { Household, HouseholdInput, PersonSummary, PersonGroup } from '@/lib/people/shared';
+import type { Household, HouseholdCard, HouseholdInput, PersonSummary, PersonGroup } from '@/lib/people/shared';
 import type { PersonRow } from '@/lib/supabase/types';
 
 async function errorOf(res: Response): Promise<string> {
@@ -13,16 +13,23 @@ export function usePeople() {
   const [people, setPeople] = useState<PersonSummary[]>([]);
   const [groups, setGroups] = useState<PersonGroup[]>([]);
   const [households, setHouseholds] = useState<Household[]>([]);
+  const [cards, setCards] = useState<HouseholdCard[]>([]);
   const [loading, setLoading] = useState(true);
 
   const refetch = useCallback(async () => {
     try {
       const res = await fetch('/api/people');
       if (!res.ok) return;
-      const data: { groups: PersonGroup[]; households: Household[]; people: PersonSummary[] } = await res.json();
+      const data: {
+        groups: PersonGroup[];
+        households: Household[];
+        people: PersonSummary[];
+        cards: HouseholdCard[];
+      } = await res.json();
       setGroups(data.groups);
       setHouseholds(data.households);
       setPeople(data.people);
+      setCards(data.cards ?? []);
     } catch {
       /* netwerkfout */
     }
@@ -130,8 +137,38 @@ export function usePeople() {
     [refetch],
   );
 
+  /** Kerstkaartje van een huishouden voor een jaar aan/uit zetten; werkt de lijst meteen bij. */
+  const setChristmasCard = useCallback(
+    async (householdId: string, year: number, received: boolean): Promise<string | null> => {
+      const previous = cards;
+      setCards((cs) =>
+        received
+          ? [...cs.filter((c) => !(c.household_id === householdId && c.year === year)), { household_id: householdId, year }]
+          : cs.filter((c) => !(c.household_id === householdId && c.year === year)),
+      );
+      try {
+        const res = received
+          ? await fetch(`/api/people/households/${householdId}/christmas-card`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ year }),
+            })
+          : await fetch(`/api/people/households/${householdId}/christmas-card?year=${year}`, { method: 'DELETE' });
+        if (!res.ok) {
+          setCards(previous);
+          return await errorOf(res);
+        }
+        return null;
+      } catch {
+        setCards(previous);
+        return 'Geen verbinding met de server';
+      }
+    },
+    [cards],
+  );
+
   return {
-    loading, people, groups, households, refetch,
+    loading, people, groups, households, cards, refetch, setChristmasCard,
     createPerson, createGroup, renameGroup, deleteGroup,
     createHousehold, updateHousehold, deleteHousehold,
   };

@@ -4,11 +4,16 @@ import type { PersonSummary, RawDatedItem, ReminderType } from '@/lib/people/sha
 
 export async function GET() {
   try {
-    const [groups, households, peopleRows, reminders] = await Promise.all([
+    const [groups, households, peopleRows, reminders, cards] = await Promise.all([
       sql`SELECT * FROM people_groups ORDER BY name ASC`,
       sql`SELECT * FROM people_households ORDER BY name ASC`,
       sql`SELECT id, name, group_id, household_id, birthday::text AS birthday, birthday_has_year, notes, created_at FROM people ORDER BY name ASC`,
       sql`SELECT id, person_id, type, text, due_date::text AS due_date, recurs_annually, done, done_at, sort_order, created_at FROM people_reminders WHERE done = FALSE`,
+      sql`SELECT household_id, year FROM household_christmas_cards ORDER BY year DESC`.catch((error: unknown) => {
+        // Migratie 029 nog niet uitgevoerd: de rest van de pagina moet blijven werken.
+        console.error('Christmas cards query failed', error);
+        return [];
+      }),
     ]);
 
     const groupNameById = new Map(groups.map((g) => [g.id as string, g.name as string]));
@@ -63,7 +68,7 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json({ groups, households, people });
+    return NextResponse.json({ groups, households, people, cards });
   } catch (error) {
     console.error('People query failed', error);
     return NextResponse.json({ error: 'Failed to load people' }, { status: 500 });

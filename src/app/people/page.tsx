@@ -5,14 +5,21 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { usePeople } from '@/lib/hooks/usePeople';
-import { buildUpcoming, comparePeopleByDate, matchesName, type SortMode } from '@/lib/people/shared';
+import {
+  buildUpcoming, comparePeopleByDate, currentCardYear, hasCard, matchesName, type SortMode,
+} from '@/lib/people/shared';
 import { UpcomingList } from '@/components/people/UpcomingList';
 import { PersonCard } from '@/components/people/PersonCard';
 import { PersonFormDialog } from '@/components/people/PersonFormDialog';
 import { GroupManagerDialog } from '@/components/people/GroupManagerDialog';
+import { ChristmasCardsDialog } from '@/components/people/ChristmasCardsDialog';
 
 export default function PeoplePage() {
-  const { loading, people, groups, households, createPerson, createGroup, renameGroup, deleteGroup } = usePeople();
+  const {
+    loading, people, groups, households, cards, setChristmasCard,
+    createPerson, createGroup, renameGroup, deleteGroup,
+  } = usePeople();
+  const [cardsDialog, setCardsDialog] = useState(false);
   const [sort, setSort] = useState<SortMode>('name');
   const [groupFilter, setGroupFilter] = useState<string>('');
   const [householdFilter, setHouseholdFilter] = useState<string>('');
@@ -127,9 +134,14 @@ export default function PeoplePage() {
                 </select>
               )}
             </div>
-            <Button size="sm" variant="secondary" onClick={() => setGroupDialog(true)}>
-              Groepen
-            </Button>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setCardsDialog(true)}>
+                🎄 Kerstkaartjes
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setGroupDialog(true)}>
+                Groepen
+              </Button>
+            </div>
           </div>
 
           {visible.length === 0 ? (
@@ -144,6 +156,7 @@ export default function PeoplePage() {
                   person={p}
                   household={households.find((h) => h.id === p.household_id) ?? null}
                   today={today}
+                  cardReceived={!!p.household_id && hasCard(cards, p.household_id, currentCardYear(today))}
                 />
               ))}
             </div>
@@ -159,6 +172,18 @@ export default function PeoplePage() {
           await createPerson(name, groupId);
         }}
       />
+      {/* Alleen gemonteerd als open, zodat jaar en uitklap telkens vers starten. */}
+      {cardsDialog && (
+        <ChristmasCardsDialog
+          open
+          households={households}
+          cards={cards}
+          people={people}
+          today={today}
+          onClose={() => setCardsDialog(false)}
+          onToggle={setChristmasCard}
+        />
+      )}
       <GroupManagerDialog
         open={groupDialog}
         groups={groups}

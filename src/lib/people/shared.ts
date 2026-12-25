@@ -300,6 +300,54 @@ export function missingInfo(
   return out;
 }
 
+// ─── Kerstkaartjes ───────────────────────────────────────────
+
+/** Een ontvangen kerstkaartje: één rij per huishouden en jaar. */
+export interface HouseholdCard {
+  household_id: string;
+  year: number;
+}
+
+export interface CardStatus {
+  received: Household[];
+  missing: Household[];
+}
+
+/** Het jaar waarvoor we kaartjes bijhouden: het huidige kalenderjaar. */
+export function currentCardYear(today: Date): number {
+  return today.getFullYear();
+}
+
+export function isValidCardYear(year: unknown): year is number {
+  return typeof year === 'number' && Number.isInteger(year) && year >= 2000 && year <= 2100;
+}
+
+export function hasCard(cards: HouseholdCard[], householdId: string, year: number): boolean {
+  return cards.some((c) => c.household_id === householdId && c.year === year);
+}
+
+/** Verdeel huishoudens in "kaartje ontvangen" en "nog niet", elk op naam gesorteerd. */
+export function cardStatus(households: Household[], cards: HouseholdCard[], year: number): CardStatus {
+  const sorted = [...households].sort((a, b) => a.name.localeCompare(b.name));
+  const received: Household[] = [];
+  const missing: Household[] = [];
+  for (const h of sorted) (hasCard(cards, h.id, year) ? received : missing).push(h);
+  return { received, missing };
+}
+
+/** Jaren waarvoor er minstens één kaartje is, nieuwste eerst; het huidige jaar staat er altijd bij. */
+export function cardYears(cards: HouseholdCard[], today: Date): number[] {
+  const years = new Set(cards.map((c) => c.year));
+  years.add(currentCardYear(today));
+  return [...years].sort((a, b) => b - a);
+}
+
+/** Tekstlijst voor op het klembord: "Familie Peeters – Kerkstraat 12, 9000 Gent". */
+export function formatCardList(received: Household[], year: number): string {
+  const lines = received.map((h) => (hasAddress(h) ? `${h.name} – ${formatAddress(h)}` : h.name));
+  return [`Kerstkaartjes ${year} (${received.length})`, ...lines].join('\n');
+}
+
 function foldForSearch(value: string): string {
   return value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 }

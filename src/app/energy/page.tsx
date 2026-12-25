@@ -17,7 +17,7 @@ import {
   describeBatteryPower,
   describeGridPower,
   describeHouseSources,
-  DOD_PRESETS,
+  DISCHARGE_PRESETS,
   ENERGY_AUTOMATIONS,
   ENERGY_TARIFFS,
   formatAmount,
@@ -115,7 +115,7 @@ function formatLastTriggered(iso: string | null): string {
 export default function EnergyPage() {
   const { data, error, loading, refreshing, refetch } = useEnergy(true);
   const { toast } = useToast();
-  const [savingDod, setSavingDod] = useState<number | null>(null);
+  const [savingDischarge, setSavingDischarge] = useState<number | null>(null);
   const [savingBuffer, setSavingBuffer] = useState(false);
   const [savingAuto, setSavingAuto] = useState<EnergyAutomationKey | null>(null);
 
@@ -142,29 +142,31 @@ export default function EnergyPage() {
     : '';
   const selfConsumption = data ? computeSelfConsumption(data.pv.todayKWh, data.grid.exportTodayKWh) : null;
   const pvActive = data !== null && data.pv.powerW !== null && data.pv.powerW > 0;
-  const activeDod = data?.battery.dodPercent !== null && data?.battery.dodPercent !== undefined
-    ? Math.round(data.battery.dodPercent)
-    : null;
+  const activeMaxDischargeW =
+    data?.battery.maxDischargeW !== null && data?.battery.maxDischargeW !== undefined
+      ? Math.round(data.battery.maxDischargeW)
+      : null;
 
-  async function applyDodPreset(dodPercent: number, label: string) {
-    setSavingDod(dodPercent);
+  async function applyDischargePreset(maxDischargeW: number, label: string) {
+    setSavingDischarge(maxDischargeW);
     try {
       const res = await fetch('/api/energy/battery', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dodPercent }),
+        body: JSON.stringify({ maxDischargeW }),
       });
       const body = (await res.json()) as { error?: string };
       if (!res.ok) {
         toast(body.error ?? 'Batterijstand aanpassen mislukt', 'error');
       } else {
-        toast(`✓ Batterij op ${label} gezet (DoD ${dodPercent}%)`);
-        await refetch();
+        toast(`✓ Batterij op ${label} gezet (${formatPower(maxDischargeW)})`);
+        // Korte wachttijd zodat Modbus het register opnieuw inleest.
+        setTimeout(() => void refetch(), 2500);
       }
     } catch {
       toast('Geen verbinding met de server', 'error');
     } finally {
-      setSavingDod(null);
+      setSavingDischarge(null);
     }
   }
 
@@ -402,23 +404,23 @@ export default function EnergyPage() {
 
             <section className="space-y-2">
               <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🎛️ Batterij-reserve (Marstek)</h2>
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🎛️ Batterij-sturing (Modbus TCP)</h2>
                 <span className="text-xs text-gray-400">
-                  {activeDod !== null ? `Nu: ${100 - activeDod}% reserve (DoD ${activeDod}%)` : 'Stand onbekend'}
+                  {activeMaxDischargeW !== null ? `Max. ontladen: ${formatPower(activeMaxDischargeW)}` : 'Stand laden…'}
                 </span>
               </div>
               <Card className="space-y-3 p-5">
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  {DOD_PRESETS.map((preset) => {
-                    const isActive = activeDod !== null && Math.abs(activeDod - preset.dod) <= 1;
-                    const isRecommended = strategy?.recommendedDod === preset.dod;
-                    const busy = savingDod !== null;
+                  {DISCHARGE_PRESETS.map((preset) => {
+                    const isActive = activeMaxDischargeW !== null && activeMaxDischargeW === preset.watts;
+                    const isRecommended = strategy?.recommendedMaxDischargeW === preset.watts;
+                    const busy = savingDischarge !== null;
                     return (
                       <button
-                        key={preset.dod}
+                        key={preset.watts}
                         type="button"
                         disabled={busy}
-                        onClick={() => void applyDodPreset(preset.dod, preset.label)}
+                        onClick={() => void applyDischargePreset(preset.watts, preset.label)}
                         className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors disabled:opacity-50 ${
                           isActive
                             ? 'border-amber-500 bg-amber-50 ring-1 ring-amber-400'
@@ -427,7 +429,7 @@ export default function EnergyPage() {
                       >
                         <div className="flex w-full items-center justify-between gap-2">
                           <span className="text-sm font-semibold text-gray-900">
-                            {savingDod === preset.dod ? 'Instellen…' : preset.label}
+                            {savingDischarge === preset.watts ? 'Instellen…' : preset.label}
                           </span>
                           {isActive ? (
                             <span className="rounded-full bg-amber-600 px-2 py-0.5 text-[10px] font-semibold text-white">
@@ -445,7 +447,7 @@ export default function EnergyPage() {
                   })}
                 </div>
                 <p className="text-xs text-gray-500">
-                  Op <strong>Piek-reserve (30%)</strong> stopt de Marstek met normaal ontladen zodra ze op 30% zit, zodat ze op grijze dagen niet leegloopt op sluimerverbruik. Zet terug op <strong>Zon-modus (12%)</strong> vlak voor je gaat koken of wassen zodat die ~1,5 kWh je piek opvangt.
+                  Op <strong>Piek-reserve (0 W)</strong> pauzeert het ontladen zodat je huidige batterijlading bewaard blijft (zonne-overschot laadt wél nog gewoon bij). Bij &gt; 1,5 kW netafname opent de automatisering direct terug naar <strong>2,5 kW</strong>.
                 </p>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">

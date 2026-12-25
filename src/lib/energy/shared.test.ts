@@ -119,7 +119,7 @@ describe('computeApplianceAdvice', () => {
       capacityKWh: 5.12,
       chargedTodayKWh: 0,
       dischargedTodayKWh: 0,
-      dodPercent: 88,
+      maxDischargeW: 2500,
       operatingMode: 'Auto',
       efficiencyPercent: 76.2,
       bufferChargingActive: false,
@@ -211,7 +211,7 @@ describe('computeCostSummary & computeDayStrategy', () => {
       capacityKWh: 5.12,
       chargedTodayKWh: 0,
       dischargedTodayKWh: 0,
-      dodPercent: 88,
+      maxDischargeW: 2500,
       operatingMode: 'Auto',
       efficiencyPercent: 76.2,
       bufferChargingActive: false,
@@ -248,7 +248,7 @@ describe('computeCostSummary & computeDayStrategy', () => {
     const cloudy = computeDayStrategy(sample);
     assert.ok(cloudy);
     assert.equal(cloudy.kind, 'cloudy');
-    assert.equal(cloudy.recommendedDod, 70);
+    assert.equal(cloudy.recommendedMaxDischargeW, 0);
 
     const sunny = computeDayStrategy({
       ...sample,
@@ -256,6 +256,6 @@ describe('computeCostSummary & computeDayStrategy', () => {
     });
     assert.ok(sunny);
     assert.equal(sunny.kind, 'sunny');
-    assert.equal(sunny.recommendedDod, 88);
+    assert.equal(sunny.recommendedMaxDischargeW, 2500);
   });
 });

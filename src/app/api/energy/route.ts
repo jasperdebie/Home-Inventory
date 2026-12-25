@@ -248,7 +248,7 @@ export async function GET() {
         capacityKWh: value('batteryCapacityKWh'),
         chargedTodayKWh: value('batteryChargedDaily'),
         dischargedTodayKWh: value('batteryDischargedDaily'),
-        dodPercent: value('batteryDod'),
+        maxDischargeW: value('batteryMaxDischargePower'),
         operatingMode: modeLabel,
         efficiencyPercent: value('batteryEfficiency'),
         bufferChargingActive: modbusControlOn && forceMode === 'charge',

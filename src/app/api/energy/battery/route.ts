@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { DOD_MAX, DOD_MIN, ENERGY_ENTITIES } from '@/lib/energy/shared';
+import { ENERGY_ENTITIES, MAX_DISCHARGE_MAX_W, MAX_DISCHARGE_MIN_W } from '@/lib/energy/shared';
 
 export const dynamic = 'force-dynamic';
 
 const TIMEOUT_MS = 12000;
-const MAX_DOD_ATTEMPTS = 2;
 const BUFFER_CHARGE_WATTS = 900;
 
 async function callHaService(
@@ -33,14 +32,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'HA_URL en/of HA_TOKEN zijn niet ingesteld' }, { status: 503 });
   }
 
-  let body: { dodPercent?: unknown; bufferCharge?: unknown };
+  let body: { maxDischargeW?: unknown; bufferCharge?: unknown };
   try {
-    body = (await request.json()) as { dodPercent?: unknown; bufferCharge?: unknown };
+    body = (await request.json()) as { maxDischargeW?: unknown; bufferCharge?: unknown };
   } catch {
     return NextResponse.json({ error: 'Ongeldige JSON-body' }, { status: 400 });
   }
 
-  // 1. Handmatig piekbuffer bijladen starten of stoppen via Modbus TCP (rotsvast).
+  // 1. Handmatig piekbuffer bijladen starten of stoppen via Modbus TCP.
   if (typeof body.bufferCharge === 'boolean') {
     try {
       if (body.bufferCharge) {
@@ -85,41 +84,26 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // 2. Depth of Discharge (reserve) instellen via Marstek Local (met 1x retry tegen UDP-verlies).
-  const dod = Number(body.dodPercent);
-  if (!Number.isInteger(dod) || dod < DOD_MIN || dod > DOD_MAX) {
+  // 2. Max ontlaadvermogen (0..2500 W) instellen via bekabelde Modbus TCP.
+  const watts = Number(body.maxDischargeW);
+  if (!Number.isInteger(watts) || watts < MAX_DISCHARGE_MIN_W || watts > MAX_DISCHARGE_MAX_W || watts % 50 !== 0) {
     return NextResponse.json(
-      { error: `dodPercent moet een geheel getal tussen ${DOD_MIN} en ${DOD_MAX} zijn` },
+      { error: `maxDischargeW moet een veelvoud van 50 tussen ${MAX_DISCHARGE_MIN_W} en ${MAX_DISCHARGE_MAX_W} zijn` },
       { status: 400 },
     );
   }
 
-  let lastStatus: number | null = null;
-  for (let attempt = 1; attempt <= MAX_DOD_ATTEMPTS; attempt++) {
-    try {
-      const res = await callHaService(url, token, 'number', 'set_value', {
-        entity_id: ENERGY_ENTITIES.batteryDod,
-        value: dod,
-      });
-      if (res.ok) {
-        return NextResponse.json({ ok: true, dodPercent: dod });
-      }
-      lastStatus = res.status;
-    } catch (error) {
-      console.error(`Marstek DoD poging ${attempt} mislukt`, error);
+  try {
+    const res = await callHaService(url, token, 'number', 'set_value', {
+      entity_id: ENERGY_ENTITIES.batteryMaxDischargePower,
+      value: watts,
+    });
+    if (!res.ok) {
+      return NextResponse.json({ error: `Home Assistant antwoordde met ${res.status}` }, { status: 502 });
     }
-
-    if (attempt < MAX_DOD_ATTEMPTS) {
-      await new Promise((r) => setTimeout(r, 1000));
-    }
+    return NextResponse.json({ ok: true, maxDischargeW: watts });
+  } catch (error) {
+    console.error('Modbus max_discharge_power instellen mislukt', error);
+    return NextResponse.json({ error: 'Kan de batterij niet bereiken via Modbus TCP' }, { status: 502 });
   }
-
-  return NextResponse.json(
-    {
-      error: lastStatus
-        ? `Marstek reageerde niet (HA status ${lastStatus}) — probeer het opnieuw`
-        : 'Kan de batterij niet bereiken via Home Assistant',
-    },
-    { status: 502 },
-  );
 }

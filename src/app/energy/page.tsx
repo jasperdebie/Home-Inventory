@@ -18,6 +18,7 @@ import {
   describeGridPower,
   describeHouseSources,
   DOD_PRESETS,
+  ENERGY_AUTOMATIONS,
   ENERGY_TARIFFS,
   formatAmount,
   formatEuro,
@@ -28,6 +29,7 @@ import {
   SOLAR_CONFIG,
   type AdviceLevel,
   type DayStrategyKind,
+  type EnergyAutomationKey,
   type PeakGuardStatus,
   type PowerTone,
 } from '@/lib/energy/shared';
@@ -95,10 +97,26 @@ function MetricCard({ label, value, sub }: { label: string; value: string; sub?:
   );
 }
 
+function formatLastTriggered(iso: string | null): string {
+  if (!iso) return 'Nog niet geactiveerd';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Nog niet geactiveerd';
+  const today = new Date();
+  const sameDay =
+    date.getFullYear() === today.getFullYear() &&
+    date.getMonth() === today.getMonth() &&
+    date.getDate() === today.getDate();
+  const time = date.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' });
+  if (sameDay) return `Laatst actief: vandaag ${time}`;
+  const day = date.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' });
+  return `Laatst actief: ${day} ${time}`;
+}
+
 export default function EnergyPage() {
   const { data, error, loading, refreshing, refetch } = useEnergy(true);
   const { toast } = useToast();
   const [savingDod, setSavingDod] = useState<number | null>(null);
+  const [savingAuto, setSavingAuto] = useState<EnergyAutomationKey | null>(null);
 
   const measuredAt = data ? new Date(data.updatedAt) : null;
   const gridStatus = data ? describeGridPower(data.grid.powerW) : null;
@@ -146,6 +164,28 @@ export default function EnergyPage() {
       toast('Geen verbinding met de server', 'error');
     } finally {
       setSavingDod(null);
+    }
+  }
+
+  async function toggleAutomation(key: EnergyAutomationKey, label: string, enabled: boolean) {
+    setSavingAuto(key);
+    try {
+      const res = await fetch('/api/energy/automations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, enabled }),
+      });
+      const body = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toast(body.error ?? 'Automatisering schakelen mislukt', 'error');
+      } else {
+        toast(`${enabled ? '✓ Aan:' : 'Uitgezet:'} ${label}`);
+        await refetch();
+      }
+    } catch {
+      toast('Geen verbinding met de server', 'error');
+    } finally {
+      setSavingAuto(null);
     }
   }
 
@@ -382,6 +422,56 @@ export default function EnergyPage() {
                 <p className="text-xs text-gray-500">
                   Op <strong>Piek-reserve (30%)</strong> stopt de Marstek met normaal ontladen zodra ze op 30% zit, zodat ze op grijze dagen niet leegloopt op sluimerverbruik. Zet terug op <strong>Zon-modus (12%)</strong> vlak voor je gaat koken of wassen zodat die ~1,5 kWh je piek opvangt.
                 </p>
+              </Card>
+            </section>
+
+            <section className="space-y-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🤖 Automatisaties (Home Assistant)</h2>
+                <span className="text-xs text-gray-400">
+                  {data.automations.filter((a) => a.enabled).length} van {ENERGY_AUTOMATIONS.length} actief
+                </span>
+              </div>
+              <Card padding={false}>
+                <ul className="divide-y divide-gray-100">
+                  {ENERGY_AUTOMATIONS.map((def) => {
+                    const status = data.automations.find((a) => a.key === def.key);
+                    const enabled = status?.enabled === true;
+                    const available = status?.enabled !== null && status?.enabled !== undefined;
+                    const busy = savingAuto === def.key;
+                    return (
+                      <li key={def.key} className="flex items-start justify-between gap-4 px-5 py-4">
+                        <div className="flex min-w-0 items-start gap-3">
+                          <span className="mt-0.5 text-xl">{def.icon}</span>
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-gray-900">{def.label}</div>
+                            <p className="mt-0.5 text-xs text-gray-500">{def.description}</p>
+                            <div className="mt-1 text-[11px] text-gray-400">
+                              {available ? formatLastTriggered(status?.lastTriggered ?? null) : 'Niet gevonden in Home Assistant'}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={enabled}
+                          aria-label={`${def.label} ${enabled ? 'uitzetten' : 'aanzetten'}`}
+                          disabled={!available || busy}
+                          onClick={() => void toggleAutomation(def.key, def.label, !enabled)}
+                          className={`relative mt-1 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-40 ${
+                            enabled ? 'bg-amber-500' : 'bg-gray-300'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                              enabled ? 'translate-x-6' : 'translate-x-1'
+                            }`}
+                          />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
               </Card>
             </section>
 

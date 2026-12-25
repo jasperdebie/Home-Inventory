@@ -94,6 +94,45 @@ export const DOD_PRESETS = [
 export const DOD_MIN = 30;
 export const DOD_MAX = 88;
 
+export const ENERGY_AUTOMATIONS = [
+  {
+    key: 'peakUnlock',
+    entityId: 'automation.energie_automatische_piek_ontgrendeling_marstek',
+    icon: '🔋',
+    label: 'Automatische piek-ontgrendeling',
+    description: 'Zet de Marstek tijdelijk op 88% bij > 1,8 kW netafname en nadien weer terug op 30% reserve op grijze dagen.',
+  },
+  {
+    key: 'peakAlert',
+    entityId: 'automation.energie_piek_waarschuwing_speaker_keukenlamp',
+    icon: '🚨',
+    label: 'Piek-waarschuwing (speaker & keukenlamp)',
+    description: 'Melding op de Huiskamer Nest Mini en flits op de keukenlamp als de voorspelde kwartierpiek boven je maandpiek gaat (07:30–22:30).',
+  },
+  {
+    key: 'morningMode',
+    entityId: 'automation.energie_ochtend_stand_batterij_op_basis_van_weer',
+    icon: '🌤️',
+    label: 'Ochtend-stand via weer (07:30)',
+    description: 'Zet de batterij om 07:30 op Zon-modus bij een zonnige dag of op Piek-reserve (30%) bij grijs/winters weer.',
+  },
+  {
+    key: 'solarReady',
+    entityId: 'automation.energie_seintje_bij_gratis_zonnestroom',
+    icon: '🧺',
+    label: 'Seintje bij gratis zonnestroom',
+    description: 'Max. 1×/dag een melding als je batterij > 85% zit en je > 300 W teruglevert (10:00–16:30).',
+  },
+] as const;
+
+export type EnergyAutomationKey = (typeof ENERGY_AUTOMATIONS)[number]['key'];
+
+export type AutomationStatus = {
+  key: EnergyAutomationKey;
+  enabled: boolean | null;
+  lastTriggered: string | null;
+};
+
 export type SolarHourEstimate = {
   hour: number;
   label: string;
@@ -140,6 +179,7 @@ export type EnergySnapshot = {
     todayKWh: number | null;
   };
   solar: SolarForecast | null;
+  automations: AutomationStatus[];
 };
 
 const nl = (value: number, digits: number) =>

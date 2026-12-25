@@ -2,8 +2,10 @@ import { NextResponse } from 'next/server';
 import {
   buildSolarForecast,
   DAILY_COUNTERS,
+  ENERGY_AUTOMATIONS,
   ENERGY_ENTITIES,
   SOLAR_CONFIG,
+  type AutomationStatus,
   type EnergyEntityKey,
   type EnergySnapshot,
   type SolarForecast,
@@ -17,7 +19,7 @@ const TIMEOUT_MS = 8000;
 const DAY_START_WINDOW_MS = 60 * 60 * 1000;
 const SOLAR_CACHE_TTL_MS = 30 * 60 * 1000;
 
-type HaState = { entity_id: string; state: string };
+type HaState = { entity_id: string; state: string; attributes?: { last_triggered?: string | null } };
 type HaConfig = { latitude?: number; longitude?: number };
 type OpenMeteoResponse = { hourly?: { time?: string[]; global_tilted_irradiance?: (number | null)[] } };
 type DailyKey = (typeof DAILY_COUNTERS)[number];
@@ -198,12 +200,22 @@ export async function GET() {
     ]);
 
     const stateById = new Map(states.map((s) => [s.entity_id, s.state]));
+    const fullStateById = new Map(states.map((s) => [s.entity_id, s]));
     const rawState = (key: EnergyEntityKey) => {
       const s = stateById.get(ENERGY_ENTITIES[key]);
       return s && s !== 'unknown' && s !== 'unavailable' ? s : null;
     };
     const value = (key: EnergyEntityKey) => toNumber(stateById.get(ENERGY_ENTITIES[key]));
     const today = (key: DailyKey) => diff(value(key), start?.[key] ?? null);
+
+    const automations: AutomationStatus[] = ENERGY_AUTOMATIONS.map((def) => {
+      const st = fullStateById.get(def.entityId);
+      return {
+        key: def.key,
+        enabled: st ? st.state === 'on' : null,
+        lastTriggered: st?.attributes?.last_triggered ?? null,
+      };
+    });
 
     const charging = value('batteryChargingPower');
     const discharging = value('batteryDischargingPower');
@@ -239,6 +251,7 @@ export async function GET() {
         todayKWh: pvDailyKWh,
       },
       solar,
+      automations,
     };
 
     return NextResponse.json(snapshot);

@@ -137,6 +137,7 @@ describe('computeApplianceAdvice', () => {
       bestWindowStartHour: 12,
       hourlyToday: [],
     },
+    automations: [],
   };
 
   it('prioritizes peak danger over solar availability', () => {
@@ -223,6 +224,7 @@ describe('computeCostSummary & computeDayStrategy', () => {
       bestWindowStartHour: null,
       hourlyToday: [],
     },
+    automations: [],
   };
 
   it('computes daily electricity, gas, solar savings and monthly capacity cost', () => {

@@ -34,7 +34,7 @@ const BURN_IN_OFFSETS = [
   [-3, -2],
 ];
 
-const SCREEN_LABELS = ['Binnenkort', 'Energie', 'Voorraad', 'Boodschappen'] as const;
+const SCREEN_LABELS = ['Binnenkort', 'Energie', 'Boodschappen', 'Voorraad'] as const;
 type ScreenIndex = 0 | 1 | 2 | 3;
 const SCREENS = [0, 1, 2, 3] as const;
 const LAST_SCREEN: ScreenIndex = 3;
@@ -490,33 +490,6 @@ function Dashboard({ now }: { now: Date }) {
             </section>
 
             <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
-              <SectionTitle icon="⏳"title="Bijna over datum" count={expiring.length} t={t} />
-              {expiring.length === 0 ? (
-                <EmptyState text="Niets vervalt deze week. 👍" t={t} />
-              ) : (
-                <ul className="grid grid-cols-1 gap-3 landscape:grid-cols-2">
-                  {expiring.map((p) => {
-                    const style = expiryStyle(p.daysLeft, t);
-                    return (
-                      <li key={p.id}>
-                        <Link
-                          href={`/products/${p.id}`}
-                          className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 transition-colors ${t.cardPlain} ${style.border}`}
-                        >
-                          <span className="text-3xl">{p.category?.icon ?? '🥫'}</span>
-                          <span className="min-w-0 flex-1">
-                            <span className={`block truncate text-2xl font-semibold ${t.primary}`}>{p.name}</span>
-                            <span className={`block text-lg font-medium ${style.text}`}>{expiryLabel(p.daysLeft)}</span>
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-
-            <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
               <SectionTitle icon="🛒" title="Boodschappen" count={shoppingCount} t={t} />
               {shoppingCount === 0 && totalLowPrio === 0 ? (
                 <EmptyState text="Niets nodig. 🎉" t={t} />
@@ -548,6 +521,33 @@ function Dashboard({ now }: { now: Date }) {
                     </div>
                   )}
                 </>
+              )}
+            </section>
+
+            <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
+              <SectionTitle icon="⏳" title="Bijna over datum" count={expiring.length} t={t} />
+              {expiring.length === 0 ? (
+                <EmptyState text="Niets vervalt deze week. 👍" t={t} />
+              ) : (
+                <ul className="grid grid-cols-1 gap-3 landscape:grid-cols-2">
+                  {expiring.map((p) => {
+                    const style = expiryStyle(p.daysLeft, t);
+                    return (
+                      <li key={p.id}>
+                        <Link
+                          href={`/products/${p.id}`}
+                          className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 transition-colors ${t.cardPlain} ${style.border}`}
+                        >
+                          <span className="text-3xl">{p.category?.icon ?? '🥫'}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className={`block truncate text-2xl font-semibold ${t.primary}`}>{p.name}</span>
+                            <span className={`block text-lg font-medium ${style.text}`}>{expiryLabel(p.daysLeft)}</span>
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
             </section>
           </div>

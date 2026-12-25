@@ -56,25 +56,29 @@ export default function PeoplePage() {
   return (
     <div className="min-h-screen px-4 py-6 bg-rose-50/40">
       <div className="mx-auto w-full max-w-[780px] space-y-6">
-        <header className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link href="/" aria-label="Terug" className="text-gray-400 hover:text-gray-600 text-xl">
-              ←
-            </Link>
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-100 text-xl">
-              🎁
-            </span>
-            <h1 className="text-2xl font-bold text-rose-900">Personen</h1>
-          </div>
-          <Button size="sm" onClick={() => setPersonDialog(true)}>
-            + Persoon
-          </Button>
+        <header className="flex items-center gap-3">
+          <Link href="/" aria-label="Terug" className="text-gray-400 hover:text-gray-600 text-xl">
+            ←
+          </Link>
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-100 text-xl">
+            🎁
+          </span>
+          <h1 className="text-2xl font-bold text-rose-900">Personen</h1>
         </header>
 
         <PeopleTabs active={tab} onChange={setTab} />
 
         {tab === 'people' && (
           <>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm text-gray-500">
+                {people.length === 0 ? 'Nog geen personen.' : `${people.length} personen`}
+              </p>
+              <Button size="sm" onClick={() => setPersonDialog(true)}>
+                + Persoon
+              </Button>
+            </div>
+
             <section className="space-y-2">
               <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">Binnenkort</h2>
               <UpcomingList entries={upcoming} />

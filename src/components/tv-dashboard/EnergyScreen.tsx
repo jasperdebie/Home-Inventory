@@ -1,17 +1,14 @@
+import { EnergyFlowDiagram } from '@/components/energy/EnergyFlowDiagram';
 import {
   computeApplianceAdvice,
   computeCostSummary,
-  computeHousePower,
   computeQuarterPeak,
   computeSelfConsumption,
   describeBatteryPower,
-  describeGridPower,
-  describeHouseSources,
   formatAmount,
   formatEuro,
   formatPower,
   formatSafePower,
-  formatTariff,
   socBarColor,
   type AdviceLevel,
   type ApplianceAdvice,
@@ -35,63 +32,52 @@ type EnergyTheme = {
   green: string;
 };
 
-function Tile({ label, value, sub, t }: { label: string; value: string; sub?: string; t: EnergyTheme }) {
+function Tile({ label, value, sub, accent, t }: { label: string; value: string; sub?: string; accent?: string; t: EnergyTheme }) {
   return (
     <div className={`rounded-2xl px-5 py-4 ${t.cardPlain}`}>
-      <div className={`text-lg ${t.muted}`}>{label}</div>
-      <div className={`text-3xl font-semibold tabular-nums ${t.primary}`}>{value}</div>
-      {sub && <div className={`text-base ${t.subtle}`}>{sub}</div>}
+      <div className={`text-base ${t.muted}`}>{label}</div>
+      <div className={`mt-0.5 text-3xl font-semibold tabular-nums ${accent ?? t.primary}`}>{value}</div>
+      {sub && <div className={`mt-0.5 text-sm ${t.subtle}`}>{sub}</div>}
     </div>
   );
 }
 
-function GridCard({ powerW, t }: { powerW: number | null; t: EnergyTheme }) {
-  const { label, tone, icon } = describeGridPower(powerW);
-  return (
-    <div className={`flex items-center gap-6 rounded-2xl px-6 py-6 ${t.cardPlain}`}>
-      <span className="text-6xl">{icon}</span>
-      <div className="min-w-0">
-        <div className={`text-6xl font-light tabular-nums ${t.strong}`}>{powerW === null ? '–' : formatPower(powerW)}</div>
-        <div className={`text-xl font-medium ${t[tone]}`}>{label}</div>
-      </div>
-    </div>
-  );
-}
-
-function BatteryCard({ battery, t }: { battery: EnergySnapshot['battery']; t: EnergyTheme }) {
-  const { socPercent, powerW, remainingKWh, capacityKWh } = battery;
+function BatteryBarCard({ battery, t }: { battery: EnergySnapshot['battery']; t: EnergyTheme }) {
+  const { socPercent, powerW, remainingKWh, capacityKWh, maxDischargeW, efficiencyPercent } = battery;
   const status = describeBatteryPower(powerW);
+  const reserveNote = maxDischargeW === 0 ? ' · Piek-reserve' : '';
 
   return (
-    <div className={`rounded-2xl px-6 py-6 ${t.cardPlain}`}>
-      <div className="flex items-center gap-6">
-        <span className="text-6xl">🔋</span>
-        <div className="min-w-0 flex-1">
-          <div className={`text-6xl font-light tabular-nums ${t.strong}`}>
+    <div className={`rounded-2xl px-6 py-4 ${t.cardPlain}`}>
+      <div className="flex items-baseline justify-between gap-4">
+        <div className="flex items-baseline gap-3">
+          <span className={`text-3xl font-semibold tabular-nums ${t.strong}`}>
             {socPercent === null ? '–' : `${Math.round(socPercent)}%`}
-          </div>
-          <div className={`text-xl font-medium ${t[status.tone]}`}>{status.label}</div>
+          </span>
+          <span className={`text-lg font-medium ${t[status.tone]}`}>
+            {status.label}
+            {reserveNote}
+          </span>
         </div>
+        {remainingKWh !== null && (
+          <span className={`text-base tabular-nums ${t.muted}`}>
+            {formatAmount(remainingKWh, 'kWh')}
+            {capacityKWh !== null && ` / ${formatAmount(capacityKWh, 'kWh')}`}
+          </span>
+        )}
       </div>
-      {socPercent !== null ? (
-        <>
-          <div className={`mt-5 h-4 overflow-hidden rounded-full ${t.track}`}>
-            <div
-              className={`h-full rounded-full transition-all duration-700 ${socBarColor(socPercent)}`}
-              style={{ width: `${Math.min(100, Math.max(0, socPercent))}%` }}
-            />
-          </div>
-          {remainingKWh !== null && (
-            <div className={`mt-2 text-lg ${t.muted}`}>
-              {formatAmount(remainingKWh, 'kWh')}
-              {capacityKWh !== null && ` van ${formatAmount(capacityKWh, 'kWh')}`} beschikbaar
-            </div>
-          )}
-        </>
-      ) : (
-        <p className={`mt-4 rounded-xl border border-dashed px-4 py-3 text-lg ${t.empty}`}>
-          Laadtoestand niet beschikbaar. Controleer de Marstek-integratie in Home Assistant.
-        </p>
+      {socPercent !== null && (
+        <div className={`mt-3 h-3.5 overflow-hidden rounded-full ${t.track}`}>
+          <div
+            className={`h-full rounded-full transition-all duration-700 ${socBarColor(socPercent)}`}
+            style={{ width: `${Math.min(100, Math.max(0, socPercent))}%` }}
+          />
+        </div>
+      )}
+      {efficiencyPercent !== null && (
+        <div className={`mt-2 text-sm ${t.subtle}`}>
+          Rendement {Math.round(efficiencyPercent)}% · vandaag +{formatAmount(battery.chargedTodayKWh, 'kWh')} / −{formatAmount(battery.dischargedTodayKWh, 'kWh')}
+        </div>
       )}
     </div>
   );
@@ -110,55 +96,70 @@ function adviceColor(level: AdviceLevel, t: EnergyTheme): { text: string; border
   }
 }
 
-function SolarCard({
+function SolarCompactCard({
   solar,
   pvTodayKWh,
   advice,
+  currentHour,
   t,
 }: {
   solar: SolarForecast;
   pvTodayKWh: number | null;
   advice: ApplianceAdvice;
+  currentHour: number;
   t: EnergyTheme;
 }) {
   const style = adviceColor(advice.level, t);
+  const maxW = Math.max(solar.peakW, 100);
   return (
-    <div className={`rounded-2xl px-6 py-5 ${t.cardPlain} ${style.border}`}>
+    <div className={`rounded-2xl px-6 py-4 ${t.cardPlain} ${style.border}`}>
       <div className="flex items-start gap-3">
-        <span className="text-2xl">{style.icon}</span>
+        <span className="text-xl">{style.icon}</span>
         <div className="min-w-0">
-          <div className={`text-xl font-semibold ${style.text}`}>{advice.title}</div>
-          <div className={`text-base ${t.muted}`}>{advice.detail}</div>
+          <div className={`text-lg font-semibold ${style.text}`}>{advice.title}</div>
+          <div className={`text-sm ${t.muted}`}>{advice.detail}</div>
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-3 gap-3">
+      <div className="mt-3 grid grid-cols-3 gap-3">
         <div>
-          <div className={`text-base ${t.muted}`}>Zon vandaag</div>
-          <div className={`text-2xl font-semibold tabular-nums ${t.primary}`}>
-            {formatAmount(solar.todayTotalKWh, 'kWh')}
-          </div>
-          <div className={`text-sm ${t.subtle}`}>
-            {pvTodayKWh !== null
-              ? `echt ${formatAmount(pvTodayKWh, 'kWh', 2)}`
-              : `nog ${formatAmount(solar.todayRemainingKWh, 'kWh')}`}
+          <div className={`text-sm ${t.muted}`}>Zon vandaag</div>
+          <div className={`text-xl font-semibold tabular-nums ${t.primary}`}>{formatAmount(solar.todayTotalKWh, 'kWh')}</div>
+          <div className={`text-xs ${t.subtle}`}>
+            {pvTodayKWh !== null ? `echt ${formatAmount(pvTodayKWh, 'kWh', 2)}` : `nog ${formatAmount(solar.todayRemainingKWh, 'kWh')}`}
           </div>
         </div>
         <div>
-          <div className={`text-base ${t.muted}`}>Morgen</div>
-          <div className={`text-2xl font-semibold tabular-nums ${t.primary}`}>
-            {formatAmount(solar.tomorrowTotalKWh, 'kWh')}
-          </div>
-          <div className={`text-sm ${t.subtle}`}>verwacht</div>
+          <div className={`text-sm ${t.muted}`}>Morgen</div>
+          <div className={`text-xl font-semibold tabular-nums ${t.primary}`}>{formatAmount(solar.tomorrowTotalKWh, 'kWh')}</div>
+          <div className={`text-xs ${t.subtle}`}>verwacht</div>
         </div>
         <div>
-          <div className={`text-base ${t.muted}`}>Beste uren</div>
-          <div className={`text-2xl font-semibold tabular-nums ${t.primary}`}>
-            {solar.bestWindow ?? '–'}
-          </div>
-          {solar.peakW > 0 && <div className={`text-sm ${t.subtle}`}>piek ~{formatPower(solar.peakW)}</div>}
+          <div className={`text-sm ${t.muted}`}>Beste uren</div>
+          <div className={`text-xl font-semibold tabular-nums ${t.primary}`}>{solar.bestWindow ?? '–'}</div>
+          {solar.peakW > 0 && <div className={`text-xs ${t.subtle}`}>piek ~{formatPower(solar.peakW)}</div>}
         </div>
       </div>
+
+      {solar.hourlyToday.length > 0 && (
+        <div className="mt-3 flex h-12 items-end gap-1.5">
+          {solar.hourlyToday.map((slot) => {
+            const pct = Math.max(12, Math.round((slot.watts / maxW) * 100));
+            const isNow = slot.hour === currentHour;
+            return (
+              <div key={slot.hour} className="flex h-full flex-1 flex-col items-center justify-end gap-0.5">
+                <div className="flex w-full flex-1 items-end">
+                  <div
+                    className={`w-full rounded-t ${isNow ? 'bg-amber-400' : 'bg-amber-500/45'}`}
+                    style={{ height: `${pct}%` }}
+                  />
+                </div>
+                <span className={`text-[10px] tabular-nums ${isNow ? t.amber : t.subtle}`}>{slot.label}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -192,15 +193,15 @@ function PeakGuardCard({
   const projectedPct = Math.min(100, (guard.projectedPeakW / guard.referencePeakW) * 100);
 
   return (
-    <div className={`rounded-2xl px-6 py-5 ${t.cardPlain} ${meta.border}`}>
+    <div className={`rounded-2xl px-6 py-4 ${t.cardPlain} ${meta.border}`}>
       <div className="flex items-baseline justify-between gap-4">
-        <div className={`text-xl font-medium ${meta.textClass}`}>{meta.text}</div>
-        <div className={`whitespace-nowrap text-lg tabular-nums ${t.muted}`}>
+        <div className={`text-lg font-medium ${meta.textClass}`}>📈 {meta.text}</div>
+        <div className={`whitespace-nowrap text-base tabular-nums ${t.muted}`}>
           Nog {guard.remainingMinutes} min (tot {guard.quarterEndLabel})
         </div>
       </div>
 
-      <div className={`relative mt-4 h-4 overflow-hidden rounded-full ${t.track}`}>
+      <div className={`relative mt-3 h-3.5 overflow-hidden rounded-full ${t.track}`}>
         <div
           className={`absolute inset-y-0 left-0 rounded-full transition-all duration-700 ${meta.projBar}`}
           style={{ width: `${projectedPct}%` }}
@@ -211,30 +212,30 @@ function PeakGuardCard({
         />
       </div>
 
-      <div className="mt-4 grid grid-cols-3 gap-3">
+      <div className="mt-3 grid grid-cols-3 gap-3">
         <div>
-          <div className={`text-base ${t.muted}`}>Voorspeld</div>
+          <div className={`text-sm ${t.muted}`}>Voorspeld</div>
           <div className={`text-2xl font-semibold tabular-nums ${guard.status === 'danger' || guard.status === 'exceeded' ? t.red : t.primary}`}>
             {formatPower(guard.projectedPeakW)}
           </div>
-          <div className={`text-sm ${t.subtle}`}>nu {formatPower(guard.currentDemandW)}</div>
+          <div className={`text-xs ${t.subtle}`}>nu {formatPower(guard.currentDemandW)}</div>
         </div>
         <div>
-          <div className={`text-base ${t.muted}`}>Nog veilig</div>
+          <div className={`text-sm ${t.muted}`}>Nog veilig</div>
           <div className={`text-2xl font-semibold tabular-nums ${t.primary}`}>
             {guard.maxSafePowerW === 0 ? '0 W' : formatSafePower(guard.maxSafePowerW)}
           </div>
-          <div className={`text-sm ${t.subtle}`}>voor rest kwartier</div>
+          <div className={`text-xs ${t.subtle}`}>rest kwartier</div>
         </div>
         <div>
-          <div className={`text-base ${t.muted}`}>{guard.usingMinimumFloor ? 'Grens (min.)' : 'Maandpiek'}</div>
+          <div className={`text-sm ${t.muted}`}>{guard.usingMinimumFloor ? 'Grens (min.)' : 'Maandpiek'}</div>
           <div className={`text-2xl font-semibold tabular-nums ${t.primary}`}>
             {formatPower(guard.referencePeakW)}
           </div>
           {guard.usingMinimumFloor && peakMonthW !== null ? (
-            <div className={`text-sm ${t.subtle}`}>piek {formatPower(peakMonthW)}</div>
+            <div className={`text-xs ${t.subtle}`}>piek {formatPower(peakMonthW)}</div>
           ) : extraMonthEur !== null && extraMonthEur > 0.05 ? (
-            <div className={`text-sm ${t.amber}`}>+{formatEuro(extraMonthEur)}/mnd</div>
+            <div className={`text-xs ${t.amber}`}>+{formatEuro(extraMonthEur)}/mnd</div>
           ) : null}
         </div>
       </div>
@@ -242,7 +243,17 @@ function PeakGuardCard({
   );
 }
 
-export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; error: string | null; t: EnergyTheme }) {
+export function EnergyScreen({
+  data,
+  error,
+  dark = true,
+  t,
+}: {
+  data: EnergySnapshot | null;
+  error: string | null;
+  dark?: boolean;
+  t: EnergyTheme;
+}) {
   if (!data) {
     return (
       <p className={`rounded-2xl border border-dashed px-6 py-8 text-xl ${t.empty}`}>
@@ -251,50 +262,44 @@ export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; 
     );
   }
 
-  const { grid, gas, battery, pv, solar } = data;
+  const { grid, battery, pv, solar } = data;
   const measuredAt = new Date(data.updatedAt);
   const updated = measuredAt.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const peakGuard = computeQuarterPeak(measuredAt, grid.averageDemandW, grid.powerW, grid.peakMonthW);
   const advice = computeApplianceAdvice(data, peakGuard, measuredAt.getHours());
   const costs = computeCostSummary(data);
-  const batteryOnline = battery.socPercent !== null;
-  const housePowerW = computeHousePower(grid.powerW, pv.powerW, battery.powerW, batteryOnline);
-  const houseSources = describeHouseSources(grid.powerW, pv.powerW, battery.powerW, batteryOnline);
   const selfConsumption = computeSelfConsumption(pv.todayKWh, grid.exportTodayKWh);
 
   return (
-    <div className="grid grid-cols-1 content-start gap-8 landscape:grid-cols-2">
-      <div>
-        <h2 className={`mb-4 text-2xl font-semibold ${t.heading}`}>🏠 Nu</h2>
-        <div className="space-y-3">
-          <GridCard powerW={grid.powerW} t={t} />
-          <div className="grid grid-cols-2 gap-3">
-            <Tile
-              label="☀️ Zonnepanelen"
-              value={pv.powerW === null ? '0 W' : formatPower(pv.powerW)}
-              sub={pv.todayKWh !== null ? `${formatAmount(pv.todayKWh, 'kWh', 2)} vandaag` : undefined}
-              t={t}
-            />
-            <Tile
-              label="🏡 Totaal verbruik huis"
-              value={housePowerW === null ? '–' : formatPower(housePowerW)}
-              sub={houseSources}
-              t={t}
-            />
-          </div>
-          <BatteryCard battery={battery} t={t} />
-        </div>
-
-        {solar && (
-          <>
-            <h2 className={`mt-8 mb-4 text-2xl font-semibold ${t.heading}`}>☀️ Zonnevoorspelling</h2>
-            <SolarCard solar={solar} pvTodayKWh={pv.todayKWh} advice={advice} t={t} />
-          </>
-        )}
+    <div className="grid grid-cols-1 content-start gap-6 landscape:grid-cols-12">
+      {/* Linkerkolom: Live visuele energiestroom (zoals de huis-visualisatie) */}
+      <div className="space-y-4 landscape:col-span-7">
+        <EnergyFlowDiagram data={data} dark={dark} variant="tv" />
+        <BatteryBarCard battery={battery} t={t} />
       </div>
 
-      <div>
-        <h2 className={`mb-4 text-2xl font-semibold ${t.heading}`}>📈 Kwartierpiek-bewaker</h2>
+      {/* Rechterkolom: Kosten & Zelfconsumptie, Kwartierpiek-bewaker en Zonnevoorspelling */}
+      <div className="space-y-4 landscape:col-span-5">
+        <div className="grid grid-cols-2 gap-3">
+          <Tile
+            label="Kosten vandaag"
+            value={formatEuro(costs.totalTodayEur)}
+            sub={`stroom ${formatAmount(grid.importTodayKWh, 'kWh')} · gas ${formatEuro(costs.gasTodayEur)}`}
+            t={t}
+          />
+          <Tile
+            label="Zelf gebruikt"
+            value={selfConsumption ? `${selfConsumption.percent}%` : '–'}
+            sub={
+              costs.solarSavedTodayEur !== null
+                ? `${formatEuro(costs.solarSavedTodayEur)} uitgespaard`
+                : 'van je zonnestroom'
+            }
+            accent={selfConsumption ? t.amber : undefined}
+            t={t}
+          />
+        </div>
+
         {peakGuard ? (
           <PeakGuardCard
             guard={peakGuard}
@@ -309,32 +314,17 @@ export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; 
           </div>
         )}
 
-        <h2 className={`mt-8 mb-4 text-2xl font-semibold ${t.heading}`}>📅 Vandaag</h2>
-        <div className="grid grid-cols-2 gap-3">
-          <Tile
-            label="Zon opgewekt"
-            value={formatAmount(pv.todayKWh, 'kWh', 2)}
-            sub={selfConsumption ? `${selfConsumption.percent}% zelf gebruikt` : undefined}
+        {solar && (
+          <SolarCompactCard
+            solar={solar}
+            pvTodayKWh={pv.todayKWh}
+            advice={advice}
+            currentHour={measuredAt.getHours()}
             t={t}
           />
-          <Tile
-            label="Afgenomen"
-            value={formatAmount(grid.importTodayKWh, 'kWh')}
-            sub={costs.electricityTodayEur !== null ? formatEuro(costs.electricityTodayEur) : undefined}
-            t={t}
-          />
-          <Tile label="Teruggeleverd" value={formatAmount(grid.exportTodayKWh, 'kWh')} t={t} />
-          <Tile label="Batterij geladen" value={formatAmount(battery.chargedTodayKWh, 'kWh')} t={t} />
-          <Tile label="Batterij ontladen" value={formatAmount(battery.dischargedTodayKWh, 'kWh')} t={t} />
-          <Tile
-            label="Gas"
-            value={formatAmount(gas.todayM3, 'm³', 2)}
-            sub={costs.gasTodayEur !== null ? `${formatEuro(costs.gasTodayEur)} · ${formatTariff(grid.tariff)}` : formatTariff(grid.tariff)}
-            t={t}
-          />
-        </div>
+        )}
 
-        <p className={`mt-6 text-base ${error ? t.red : t.subtle}`}>
+        <p className={`text-sm ${error ? t.red : t.subtle}`}>
           {error ? `⚠️ ${error} · laatste gegevens van ${updated}` : `Bijgewerkt om ${updated}`}
         </p>
       </div>

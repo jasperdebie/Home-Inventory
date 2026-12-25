@@ -6,17 +6,15 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
+import { EnergyFlowDiagram } from '@/components/energy/EnergyFlowDiagram';
 import { useEnergy } from '@/lib/hooks/useEnergy';
 import {
   computeApplianceAdvice,
   computeCostSummary,
   computeDayStrategy,
-  computeHousePower,
   computeQuarterPeak,
   computeSelfConsumption,
   describeBatteryPower,
-  describeGridPower,
-  describeHouseSources,
   DISCHARGE_PRESETS,
   ENERGY_AUTOMATIONS,
   ENERGY_TARIFFS,
@@ -120,7 +118,6 @@ export default function EnergyPage() {
   const [savingAuto, setSavingAuto] = useState<EnergyAutomationKey | null>(null);
 
   const measuredAt = data ? new Date(data.updatedAt) : null;
-  const gridStatus = data ? describeGridPower(data.grid.powerW) : null;
   const batteryStatus = data ? describeBatteryPower(data.battery.powerW) : null;
   const updated = measuredAt
     ? measuredAt.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -133,15 +130,7 @@ export default function EnergyPage() {
   const costs = data ? computeCostSummary(data) : null;
   const strategy = data ? computeDayStrategy(data) : null;
   const currentHour = measuredAt ? measuredAt.getHours() : -1;
-  const batteryOnline = data !== null && data.battery.socPercent !== null;
-  const housePowerW = data
-    ? computeHousePower(data.grid.powerW, data.pv.powerW, data.battery.powerW, batteryOnline)
-    : null;
-  const houseSources = data
-    ? describeHouseSources(data.grid.powerW, data.pv.powerW, data.battery.powerW, batteryOnline)
-    : '';
   const selfConsumption = data ? computeSelfConsumption(data.pv.todayKWh, data.grid.exportTodayKWh) : null;
-  const pvActive = data !== null && data.pv.powerW !== null && data.pv.powerW > 0;
   const activeMaxDischargeW =
     data?.battery.maxDischargeW !== null && data?.battery.maxDischargeW !== undefined
       ? Math.round(data.battery.maxDischargeW)
@@ -240,88 +229,47 @@ export default function EnergyPage() {
           </Card>
         ) : (
           <>
-            <section className="space-y-2">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🏠 Nu</h2>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Card className="flex items-center gap-4 p-5">
-                  <span className="text-4xl">{gridStatus?.icon}</span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium uppercase tracking-wide text-gray-400">Net (P1-meter)</div>
-                    <div className="text-3xl font-bold tabular-nums text-gray-900">
-                      {data.grid.powerW === null ? '–' : formatPower(data.grid.powerW)}
-                    </div>
-                    <div className={`text-sm font-medium ${TONE_CLASS[gridStatus!.tone]}`}>{gridStatus!.label}</div>
-                  </div>
-                </Card>
+            <section className="space-y-3">
+              <EnergyFlowDiagram data={data} variant="app" />
 
-                <Card className="flex items-center gap-4 p-5">
-                  <span className="text-4xl">☀️</span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium uppercase tracking-wide text-gray-400">Zonnepanelen (SMA)</div>
-                    <div className="text-3xl font-bold tabular-nums text-gray-900">
-                      {data.pv.powerW === null ? '0 W' : formatPower(data.pv.powerW)}
-                    </div>
-                    <div className={`text-sm font-medium ${pvActive ? 'text-emerald-600' : 'text-gray-500'}`}>
-                      {data.pv.todayKWh !== null
-                        ? `${formatAmount(data.pv.todayKWh, 'kWh', 2)} vandaag${selfConsumption ? ` · ${selfConsumption.percent}% eigen gebruik` : ''}`
-                        : pvActive
-                          ? 'Produceert zonnestroom'
-                          : 'In rust'}
-                    </div>
+              <Card className="p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="text-xl">🔋</span>
+                    <span className="text-lg font-bold tabular-nums text-gray-900">
+                      {data.battery.socPercent === null ? '–' : `${Math.round(data.battery.socPercent)}%`}
+                    </span>
+                    <span className={`text-sm font-medium ${TONE_CLASS[batteryStatus!.tone]}`}>
+                      {batteryStatus!.label}
+                    </span>
+                    {data.battery.operatingMode && (
+                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
+                        {data.battery.operatingMode}
+                      </span>
+                    )}
                   </div>
-                </Card>
-
-                <Card className="flex items-center gap-4 p-5">
-                  <span className="text-4xl">🏡</span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium uppercase tracking-wide text-gray-400">Totaal verbruik huis</div>
-                    <div className="text-3xl font-bold tabular-nums text-gray-900">
-                      {housePowerW === null ? '–' : formatPower(housePowerW)}
-                    </div>
-                    <div className="text-sm text-gray-500">{houseSources}</div>
-                  </div>
-                </Card>
-
-                <Card className="p-5">
-                  <div className="flex items-center gap-4">
-                    <span className="text-4xl">🔋</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-medium uppercase tracking-wide text-gray-400">
-                        Thuisbatterij{data.battery.operatingMode ? ` · ${data.battery.operatingMode}` : ''}
-                      </div>
-                      <div className="text-3xl font-bold tabular-nums text-gray-900">
-                        {data.battery.socPercent === null ? '–' : `${Math.round(data.battery.socPercent)}%`}
-                      </div>
-                      <div className={`text-sm font-medium ${TONE_CLASS[batteryStatus!.tone]}`}>
-                        {batteryStatus!.label}
-                      </div>
-                    </div>
-                  </div>
-
-                  {data.battery.socPercent !== null ? (
-                    <>
-                      <div className="mt-4 h-3 overflow-hidden rounded-full bg-gray-100">
-                        <div
-                          className={`h-full rounded-full transition-all duration-700 ${socBarColor(data.battery.socPercent)}`}
-                          style={{ width: `${Math.min(100, Math.max(0, data.battery.socPercent))}%` }}
-                        />
-                      </div>
-                      {data.battery.remainingKWh !== null && (
-                        <div className="mt-2 text-xs text-gray-500">
-                          {formatAmount(data.battery.remainingKWh, 'kWh')}
-                          {data.battery.capacityKWh !== null && ` van ${formatAmount(data.battery.capacityKWh, 'kWh')}`} beschikbaar
-                          {data.battery.efficiencyPercent !== null &&
-                            ` · rendement ${Math.round(data.battery.efficiencyPercent)}%`}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <p className="mt-3 rounded-lg border border-dashed border-gray-200 px-3 py-2 text-xs text-gray-500">
-                      Laadtoestand niet beschikbaar. Controleer de Marstek-integratie in Home Assistant.
-                    </p>
+                  {data.battery.remainingKWh !== null && (
+                    <span className="text-xs text-gray-500">
+                      {formatAmount(data.battery.remainingKWh, 'kWh')}
+                      {data.battery.capacityKWh !== null && ` / ${formatAmount(data.battery.capacityKWh, 'kWh')}`}
+                      {data.battery.efficiencyPercent !== null &&
+                        ` · rendement ${Math.round(data.battery.efficiencyPercent)}%`}
+                    </span>
                   )}
-                </Card>
-              </div>
+                </div>
+                {data.battery.socPercent !== null ? (
+                  <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-gray-100">
+                    <div
+                      className={`h-full rounded-full transition-all duration-700 ${socBarColor(data.battery.socPercent)}`}
+                      style={{ width: `${Math.min(100, Math.max(0, data.battery.socPercent))}%` }}
+                    />
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-gray-500">
+                    Laadtoestand niet beschikbaar. Controleer de Marstek Modbus-integratie in Home Assistant.
+                  </p>
+                )}
+              </Card>
             </section>
 
             {costs && (

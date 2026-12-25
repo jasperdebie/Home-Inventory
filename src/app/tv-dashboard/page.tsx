@@ -548,7 +548,7 @@ function Dashboard({ now }: { now: Date }) {
             </section>
 
             <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
-              <EnergyScreen data={energy} error={energyError} t={t} />
+              <EnergyScreen data={energy} error={energyError} dark={!useLight} t={t} />
             </section>
           </div>
         </div>

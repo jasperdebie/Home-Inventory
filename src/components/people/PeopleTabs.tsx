@@ -1,8 +1,9 @@
 'use client';
 
-export type PeopleTab = 'people' | 'households' | 'groups' | 'cards';
+export type PeopleTab = 'overview' | 'people' | 'households' | 'groups' | 'cards';
 
 const TABS: { key: PeopleTab; label: string; icon: string }[] = [
+  { key: 'overview', label: 'Overzicht', icon: '📅' },
   { key: 'people', label: 'Personen', icon: '👥' },
   { key: 'households', label: 'Huishoudens', icon: '🏠' },
   { key: 'groups', label: 'Groepen', icon: '🏷️' },

@@ -68,6 +68,13 @@ export default function PeoplePage() {
 
         <PeopleTabs active={tab} onChange={setTab} />
 
+        {tab === 'overview' && (
+          <section className="space-y-2">
+            <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">Binnenkort</h2>
+            <UpcomingList entries={upcoming} />
+          </section>
+        )}
+
         {tab === 'people' && (
           <>
             <div className="flex items-center justify-between gap-2">
@@ -78,11 +85,6 @@ export default function PeoplePage() {
                 + Persoon
               </Button>
             </div>
-
-            <section className="space-y-2">
-              <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">Binnenkort</h2>
-              <UpcomingList entries={upcoming} />
-            </section>
 
             <section className="space-y-3">
               <div className="relative">

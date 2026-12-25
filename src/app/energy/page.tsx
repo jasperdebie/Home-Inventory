@@ -1,25 +1,33 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
+import { useToast } from '@/components/ui/Toast';
 import { useEnergy } from '@/lib/hooks/useEnergy';
 import {
   computeApplianceAdvice,
+  computeCostSummary,
+  computeDayStrategy,
   computeHousePower,
   computeQuarterPeak,
   computeSelfConsumption,
   describeBatteryPower,
   describeGridPower,
   describeHouseSources,
+  DOD_PRESETS,
+  ENERGY_TARIFFS,
   formatAmount,
+  formatEuro,
   formatPower,
   formatSafePower,
   formatTariff,
   socBarColor,
   SOLAR_CONFIG,
   type AdviceLevel,
+  type DayStrategyKind,
   type PeakGuardStatus,
   type PowerTone,
 } from '@/lib/energy/shared';
@@ -71,6 +79,12 @@ const ADVICE_STYLE: Record<AdviceLevel, { box: string; title: string; icon: stri
   neutral: { box: 'bg-gray-50 border-gray-200', title: 'text-gray-800', icon: '💡' },
 };
 
+const STRATEGY_STYLE: Record<DayStrategyKind, { badge: string; icon: string }> = {
+  cloudy: { badge: 'bg-slate-100 text-slate-700', icon: '☁️' },
+  mixed: { badge: 'bg-amber-100 text-amber-800', icon: '⛅' },
+  sunny: { badge: 'bg-emerald-100 text-emerald-800', icon: '☀️' },
+};
+
 function MetricCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <Card>
@@ -83,6 +97,8 @@ function MetricCard({ label, value, sub }: { label: string; value: string; sub?:
 
 export default function EnergyPage() {
   const { data, error, loading, refreshing, refetch } = useEnergy(true);
+  const { toast } = useToast();
+  const [savingDod, setSavingDod] = useState<number | null>(null);
 
   const measuredAt = data ? new Date(data.updatedAt) : null;
   const gridStatus = data ? describeGridPower(data.grid.powerW) : null;
@@ -95,6 +111,8 @@ export default function EnergyPage() {
       ? computeQuarterPeak(measuredAt, data.grid.averageDemandW, data.grid.powerW, data.grid.peakMonthW)
       : null;
   const advice = data && measuredAt ? computeApplianceAdvice(data, peakGuard, measuredAt.getHours()) : null;
+  const costs = data ? computeCostSummary(data) : null;
+  const strategy = data ? computeDayStrategy(data) : null;
   const currentHour = measuredAt ? measuredAt.getHours() : -1;
   const batteryOnline = data !== null && data.battery.socPercent !== null;
   const housePowerW = data
@@ -105,6 +123,31 @@ export default function EnergyPage() {
     : '';
   const selfConsumption = data ? computeSelfConsumption(data.pv.todayKWh, data.grid.exportTodayKWh) : null;
   const pvActive = data !== null && data.pv.powerW !== null && data.pv.powerW > 0;
+  const activeDod = data?.battery.dodPercent !== null && data?.battery.dodPercent !== undefined
+    ? Math.round(data.battery.dodPercent)
+    : null;
+
+  async function applyDodPreset(dodPercent: number, label: string) {
+    setSavingDod(dodPercent);
+    try {
+      const res = await fetch('/api/energy/battery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dodPercent }),
+      });
+      const body = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toast(body.error ?? 'Batterijstand aanpassen mislukt', 'error');
+      } else {
+        toast(`✓ Batterij op ${label} gezet (DoD ${dodPercent}%)`);
+        await refetch();
+      }
+    } catch {
+      toast('Geen verbinding met de server', 'error');
+    } finally {
+      setSavingDod(null);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-amber-50/40 px-4 py-6">
@@ -178,7 +221,9 @@ export default function EnergyPage() {
                   <div className="flex items-center gap-4">
                     <span className="text-4xl">🔋</span>
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-medium uppercase tracking-wide text-gray-400">Thuisbatterij</div>
+                      <div className="text-xs font-medium uppercase tracking-wide text-gray-400">
+                        Thuisbatterij{data.battery.operatingMode ? ` · ${data.battery.operatingMode}` : ''}
+                      </div>
                       <div className="text-3xl font-bold tabular-nums text-gray-900">
                         {data.battery.socPercent === null ? '–' : `${Math.round(data.battery.socPercent)}%`}
                       </div>
@@ -210,6 +255,134 @@ export default function EnergyPage() {
                   )}
                 </Card>
               </div>
+            </section>
+
+            {costs && (
+              <section className="space-y-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">💰 Kosten &amp; besparing</h2>
+                  <span className="text-xs text-gray-400">{ENERGY_TARIFFS.contractLabel}</span>
+                </div>
+                <Card className="space-y-4 p-5">
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    <div>
+                      <div className="text-xs text-gray-500">Stroom vandaag</div>
+                      <div className="mt-0.5 text-xl font-bold tabular-nums text-gray-900">
+                        {formatEuro(costs.electricityTodayEur)}
+                      </div>
+                      <div className="text-xs text-gray-400">
+                        {formatAmount(data.grid.importTodayKWh, 'kWh')} afname
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-gray-500">Gas vandaag</div>
+                      <div className="mt-0.5 text-xl font-bold tabular-nums text-gray-900">
+                        {formatEuro(costs.gasTodayEur)}
+                      </div>
+                      <div className="text-xs text-gray-400">
+                        {formatAmount(data.gas.todayM3, 'm³', 2)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-gray-500">Zon uitgespaard</div>
+                      <div className="mt-0.5 text-xl font-bold tabular-nums text-emerald-700">
+                        {formatEuro(costs.solarSavedTodayEur)}
+                      </div>
+                      <div className="text-xs text-gray-400">
+                        {data.pv.todayKWh !== null ? `${formatAmount(data.pv.todayKWh, 'kWh', 2)} opgewekt` : 'vandaag'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-gray-500">Maandpiek-kost</div>
+                      <div className="mt-0.5 text-xl font-bold tabular-nums text-gray-900">
+                        {formatEuro(costs.capacityMonthTotalEur)}
+                      </div>
+                      <div className="text-xs text-amber-700">
+                        {costs.capacityMonthExtraEur !== null && costs.capacityMonthExtraEur > 0.05
+                          ? `+${formatEuro(costs.capacityMonthExtraEur)} boven 2,5 kW`
+                          : 'op minimumforfait'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="border-t border-gray-100 pt-3 text-[11px] text-gray-400">
+                    All-in incl. 6% btw (factuur Energie.be): 25,6 c€/kWh afname · 2,4 c€/kWh injectie · 79,0 c€/m³ gas · {formatEuro(ENERGY_TARIFFS.capacityPerKwYear)}/kW/jaar ({formatEuro(costs.capacityPerKwMonthEur)}/kW/mnd) · excl. vaste jaarkosten.
+                  </div>
+                </Card>
+              </section>
+            )}
+
+            {strategy && (
+              <section className="space-y-2">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🧠 Slimme dagstrategie</h2>
+                <Card className="space-y-3 p-5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STRATEGY_STYLE[strategy.kind].badge}`}
+                    >
+                      <span>{STRATEGY_STYLE[strategy.kind].icon}</span>
+                      <span>{strategy.headline}</span>
+                    </span>
+                  </div>
+                  <ul className="space-y-1.5 text-sm text-gray-700">
+                    {strategy.tips.map((tip, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span className="mt-0.5 text-amber-600">•</span>
+                        <span>{tip}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              </section>
+            )}
+
+            <section className="space-y-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🎛️ Batterij-reserve (Marstek)</h2>
+                <span className="text-xs text-gray-400">
+                  {activeDod !== null ? `Nu: ${100 - activeDod}% reserve (DoD ${activeDod}%)` : 'Stand onbekend'}
+                </span>
+              </div>
+              <Card className="space-y-3 p-5">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {DOD_PRESETS.map((preset) => {
+                    const isActive = activeDod !== null && Math.abs(activeDod - preset.dod) <= 1;
+                    const isRecommended = strategy?.recommendedDod === preset.dod;
+                    const busy = savingDod !== null;
+                    return (
+                      <button
+                        key={preset.dod}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void applyDodPreset(preset.dod, preset.label)}
+                        className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors disabled:opacity-50 ${
+                          isActive
+                            ? 'border-amber-500 bg-amber-50 ring-1 ring-amber-400'
+                            : 'border-gray-200 bg-white hover:border-amber-300 hover:bg-amber-50/40'
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-gray-900">
+                            {savingDod === preset.dod ? 'Instellen…' : preset.label}
+                          </span>
+                          {isActive ? (
+                            <span className="rounded-full bg-amber-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                              Actief
+                            </span>
+                          ) : isRecommended ? (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                              Aanbevolen
+                            </span>
+                          ) : null}
+                        </div>
+                        <span className="mt-1 text-xs text-gray-500">{preset.shortDesc}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-gray-500">
+                  Op <strong>Piek-reserve (30%)</strong> stopt de Marstek met normaal ontladen zodra ze op 30% zit, zodat ze op grijze dagen niet leegloopt op sluimerverbruik. Zet terug op <strong>Zon-modus (12%)</strong> vlak voor je gaat koken of wassen zodat die ~1,5 kWh je piek opvangt.
+                </p>
+              </Card>
             </section>
 
             <section className="space-y-2">

@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import {
   buildSolarForecast,
   computeApplianceAdvice,
+  computeCostSummary,
+  computeDayStrategy,
   computeHousePower,
   computeQuarterPeak,
   computeSelfConsumption,
   describeHouseSources,
+  formatEuro,
   formatSafePower,
   type EnergySnapshot,
 } from './shared.ts';
@@ -116,6 +119,8 @@ describe('computeApplianceAdvice', () => {
       capacityKWh: 5.12,
       chargedTodayKWh: 0,
       dischargedTodayKWh: 0,
+      dodPercent: 88,
+      operatingMode: 'Auto',
     },
     pv: {
       powerW: 200,
@@ -181,5 +186,70 @@ describe('PV house power and self-consumption', () => {
     assert.equal(sc.percent, 90);
     assert.equal(Math.round(sc.selfUsedKWh * 100) / 100, 2.0);
     assert.equal(computeSelfConsumption(0.02, 0), null);
+  });
+});
+
+describe('computeCostSummary & computeDayStrategy', () => {
+  const sample: EnergySnapshot = {
+    updatedAt: '2026-12-25T09:00:00.000Z',
+    grid: {
+      powerW: 500,
+      averageDemandW: 300,
+      peakMonthW: 3964,
+      tariff: 1,
+      importTodayKWh: 10,
+      exportTodayKWh: 0.5,
+    },
+    gas: { todayM3: 2 },
+    battery: {
+      socPercent: 40,
+      powerW: 0,
+      remainingKWh: 2.0,
+      capacityKWh: 5.12,
+      chargedTodayKWh: 0,
+      dischargedTodayKWh: 0,
+      dodPercent: 88,
+      operatingMode: 'Auto',
+    },
+    pv: { powerW: 50, todayKWh: 2.5 },
+    solar: {
+      kwp: 1.5,
+      todayTotalKWh: 0.3,
+      todayRemainingKWh: 0.3,
+      tomorrowTotalKWh: 4.5,
+      currentEstW: 20,
+      peakW: 60,
+      bestWindow: null,
+      bestWindowStartHour: null,
+      hourlyToday: [],
+    },
+  };
+
+  it('computes daily electricity, gas, solar savings and monthly capacity cost', () => {
+    const c = computeCostSummary(sample);
+    // 10 * 0.2555 - 0.5 * 0.0244 = 2.5428
+    assert.ok(c.electricityTodayEur !== null && Math.abs(c.electricityTodayEur - 2.5428) < 0.001);
+    // 2 * 0.7903 = 1.5806
+    assert.ok(c.gasTodayEur !== null && Math.abs(c.gasTodayEur - 1.5806) < 0.001);
+    // selfUsed = 2.0 * 0.2555 + 0.5 * 0.0244 = 0.5232
+    assert.ok(c.solarSavedTodayEur !== null && Math.abs(c.solarSavedTodayEur - 0.5232) < 0.001);
+    // extra above 2.5 kW: 1.464 kW * (60.5 / 12) = 7.381
+    assert.ok(c.capacityMonthExtraEur !== null && Math.abs(c.capacityMonthExtraEur - 7.381) < 0.01);
+    assert.equal(formatEuro(2.5428), '€ 2,54');
+  });
+
+  it('recommends peak reserve on cloudy days and solar mode on sunny days', () => {
+    const cloudy = computeDayStrategy(sample);
+    assert.ok(cloudy);
+    assert.equal(cloudy.kind, 'cloudy');
+    assert.equal(cloudy.recommendedDod, 70);
+
+    const sunny = computeDayStrategy({
+      ...sample,
+      solar: { ...sample.solar!, todayTotalKWh: 6.5, bestWindow: '12:00–14:00', bestWindowStartHour: 12 },
+    });
+    assert.ok(sunny);
+    assert.equal(sunny.kind, 'sunny');
+    assert.equal(sunny.recommendedDod, 88);
   });
 });

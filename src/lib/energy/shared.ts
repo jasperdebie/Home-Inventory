@@ -14,6 +14,8 @@ export const ENERGY_ENTITIES = {
   batterySoc: 'sensor.venuse_3_0_battery_soc',
   batteryRemaining: 'sensor.venuse_3_0_battery_remaining_capacity',
   batteryCapacity: 'sensor.venuse_3_0_battery_capacity',
+  batteryDod: 'number.venuse_3_0_depth_of_discharge',
+  batteryMode: 'select.venuse_3_0_operating_mode',
   // Netto batterijvermogen: positief = ontladen, negatief = laden.
   batteryNetPower: 'sensor.energy_battery_fitnessruimte_venuse_3_0_marstek_discharging_power_fitnessruimte_venuse_3_0_marstek_charging_power_net_power',
   batteryChargingPower: 'sensor.fitnessruimte_venuse_3_0_marstek_charging_power',
@@ -49,6 +51,48 @@ export const SOLAR_CONFIG = {
   // Typische systeemrendementsfactor (omvormer-, kabel- en temperatuurverliezen).
   performanceRatio: 0.86,
 } as const;
+
+// Exacte tarieven uit factuur 264096157 (Energie.be Vast particulier online 03/26, t.e.m. 31/03/2027).
+// Alle afname-, gas- en capaciteitstarieven zijn all-in incl. 6% btw; teruglevering is 0% btw.
+export const ENERGY_TARIFFS = {
+  contractLabel: 'Energie.be Vast (enkelvoudig)',
+  // 11,994 (energie) + 1,103 (GSC) + 0,364 (WKK) + 6,425 (Fluvius) + 4,220 (accijns) = 24,106 c€ × 1,06
+  importPerKWh: 0.2555,
+  // Gemiddelde terugleveringsvergoeding op de jaarafrekening (0% btw).
+  exportPerKWh: 0.0244,
+  // 4,334 (energie) + 0,987 (distributie) + 0,156 (transport) + 1,031 (accijns) = 6,508 c€/kWh × 1,06 × 11,456 kWh/m³
+  gasPerM3: 0.7903,
+  // Fluvius capaciteitstarief: € 57,08/kW/jaar excl. btw × 1,06
+  capacityPerKwYear: 60.5,
+  // Typisch round-trip verlies van de AC-gekoppelde thuisbatterij.
+  batteryLossPercent: 20,
+} as const;
+
+export type EnergyTariffs = typeof ENERGY_TARIFFS;
+
+export const DOD_PRESETS = [
+  {
+    dod: 88,
+    minSoc: 12,
+    label: 'Zon-modus',
+    shortDesc: 'Ontlaadt tot 12% · max. ruimte',
+  },
+  {
+    dod: 70,
+    minSoc: 30,
+    label: 'Piek-reserve',
+    shortDesc: 'Bewaart 30% (~1,5 kWh)',
+  },
+  {
+    dod: 50,
+    minSoc: 50,
+    label: 'Hoge reserve',
+    shortDesc: 'Bewaart 50% (~2,6 kWh)',
+  },
+] as const;
+
+export const DOD_MIN = 30;
+export const DOD_MAX = 88;
 
 export type SolarHourEstimate = {
   hour: number;
@@ -88,6 +132,8 @@ export type EnergySnapshot = {
     capacityKWh: number | null;
     chargedTodayKWh: number | null;
     dischargedTodayKWh: number | null;
+    dodPercent: number | null;
+    operatingMode: string | null;
   };
   pv: {
     powerW: number | null;
@@ -447,4 +493,159 @@ export function computeSelfConsumption(
   const selfUsedKWh = Math.max(0, pvTodayKWh - Math.max(0, exportTodayKWh));
   const percent = Math.min(100, Math.round((selfUsedKWh / pvTodayKWh) * 100));
   return { percent, selfUsedKWh };
+}
+
+export function formatEuro(amount: number | null): string {
+  if (amount === null) return '–';
+  const sign = amount < 0 ? '-' : '';
+  return `${sign}€ ${nl(Math.abs(amount), 2)}`;
+}
+
+export type EnergyCostSummary = {
+  electricityTodayEur: number | null;
+  gasTodayEur: number | null;
+  totalTodayEur: number | null;
+  solarSavedTodayEur: number | null;
+  capacityMonthTotalEur: number | null;
+  capacityMonthExtraEur: number | null;
+  capacityPerKwMonthEur: number;
+};
+
+/**
+ * Berekent variabele dagkosten, directe zonnebesparing vandaag en maandelijkse capaciteitstarief-impact.
+ */
+export function computeCostSummary(
+  snapshot: EnergySnapshot,
+  tariffs: EnergyTariffs = ENERGY_TARIFFS,
+): EnergyCostSummary {
+  const { grid, gas, pv } = snapshot;
+
+  const electricityTodayEur =
+    grid.importTodayKWh !== null
+      ? grid.importTodayKWh * tariffs.importPerKWh - Math.max(0, grid.exportTodayKWh ?? 0) * tariffs.exportPerKWh
+      : null;
+  const gasTodayEur = gas.todayM3 !== null ? gas.todayM3 * tariffs.gasPerM3 : null;
+  const totalTodayEur =
+    electricityTodayEur !== null || gasTodayEur !== null
+      ? (electricityTodayEur ?? 0) + (gasTodayEur ?? 0)
+      : null;
+
+  let solarSavedTodayEur: number | null = null;
+  if (pv.todayKWh !== null) {
+    const exported = Math.max(0, grid.exportTodayKWh ?? 0);
+    const selfUsed = Math.max(0, pv.todayKWh - exported);
+    solarSavedTodayEur = selfUsed * tariffs.importPerKWh + Math.min(pv.todayKWh, exported) * tariffs.exportPerKWh;
+  }
+
+  const capacityPerKwMonthEur = tariffs.capacityPerKwYear / 12;
+  let capacityMonthTotalEur: number | null = null;
+  let capacityMonthExtraEur: number | null = null;
+  if (grid.peakMonthW !== null) {
+    const billedKw = Math.max(MIN_CAPACITY_PEAK_W, grid.peakMonthW) / 1000;
+    const extraKw = Math.max(0, grid.peakMonthW - MIN_CAPACITY_PEAK_W) / 1000;
+    capacityMonthTotalEur = billedKw * capacityPerKwMonthEur;
+    capacityMonthExtraEur = extraKw * capacityPerKwMonthEur;
+  }
+
+  return {
+    electricityTodayEur,
+    gasTodayEur,
+    totalTodayEur,
+    solarSavedTodayEur,
+    capacityMonthTotalEur,
+    capacityMonthExtraEur,
+    capacityPerKwMonthEur,
+  };
+}
+
+export type DayStrategyKind = 'cloudy' | 'mixed' | 'sunny';
+
+export type DayStrategy = {
+  kind: DayStrategyKind;
+  headline: string;
+  recommendedDod: 70 | 88;
+  recommendedLabel: string;
+  tips: string[];
+};
+
+/**
+ * Slimme dagstrategie voor een 1,5 kWp + 5,12 kWh Marstek + vast enkelvoudig contract in Vlaanderen.
+ */
+export function computeDayStrategy(
+  snapshot: EnergySnapshot,
+  tariffs: EnergyTariffs = ENERGY_TARIFFS,
+): DayStrategy | null {
+  const { solar, battery, grid } = snapshot;
+  if (!solar) return null;
+
+  const perKwMonth = formatEuro(tariffs.capacityPerKwYear / 12);
+  const currentDod = battery.dodPercent;
+  const tips: string[] = [];
+
+  if (solar.todayTotalKWh < 1.5) {
+    const reserveActive = currentDod !== null && currentDod <= 70;
+    tips.push(
+      reserveActive
+        ? `Piek-reserve staat aan (bewaart ${100 - Math.round(currentDod!)}%). Geef terug vrij naar Zon-modus vlak voor je gaat koken of wassen.`
+        : 'Zet de batterij overdag op Piek-reserve (30%) zodat ze niet op sluimerverbruik leegloopt en klaarstaat voor kook- of waspieken.',
+    );
+    tips.push(
+      `Spreid grote toestellen over aparte kwartieren: elke extra kW op je maandpiek kost ${perKwMonth}/maand (${formatEuro(tariffs.capacityPerKwYear)}/jaar).`,
+    );
+    tips.push(
+      `Vast enkelvoudig tarief (${nl(tariffs.importPerKWh * 100, 1)} c€/kWh): 's nachts stroom uit het net in de batterij laden verliest ~${tariffs.batteryLossPercent}% en loont niet.`,
+    );
+    if (solar.tomorrowTotalKWh >= 3.5) {
+      tips.push(`Morgen wordt zonniger (~${formatAmount(solar.tomorrowTotalKWh, 'kWh')}): dan mag de batterij weer volledig vrij.`);
+    }
+    return {
+      kind: 'cloudy',
+      headline: `Grijze dag (~${formatAmount(solar.todayTotalKWh, 'kWh')} zon) — focus op lage pieken`,
+      recommendedDod: 70,
+      recommendedLabel: 'Piek-reserve (30%)',
+      tips,
+    };
+  }
+
+  if (solar.todayTotalKWh < 4.0) {
+    if (solar.bestWindow) {
+      tips.push(
+        `Beste zon rond ${solar.bestWindow} (piek ~${formatPower(solar.peakW)}): draai één groot toestel in dat venster om ~${tariffs.batteryLossPercent}% batterijverlies te vermijden.`,
+      );
+    }
+    if (solar.tomorrowTotalKWh < 1.5) {
+      tips.push(
+        `Morgen wordt grijs (~${formatAmount(solar.tomorrowTotalKWh, 'kWh')} zon): houd vanavond een kleine piek-reserve (30%) over.`,
+      );
+    } else {
+      tips.push('Batterij mag in Zon-modus (88%): er komt voldoende zon om bij te laden.');
+    }
+    if (grid.peakMonthW !== null && grid.peakMonthW > MIN_CAPACITY_PEAK_W) {
+      tips.push(`Huidige maandpiek is ${formatPower(grid.peakMonthW)} — vermijd twee verwarmende toestellen in hetzelfde kwartier.`);
+    }
+    return {
+      kind: 'mixed',
+      headline: `Wisselvallige dag (~${formatAmount(solar.todayTotalKWh, 'kWh')} zon) — combineer zon & spreiding`,
+      recommendedDod: solar.tomorrowTotalKWh < 1.5 ? 70 : 88,
+      recommendedLabel: solar.tomorrowTotalKWh < 1.5 ? 'Piek-reserve (30%)' : 'Zon-modus (12%)',
+      tips,
+    };
+  }
+
+  // Zonnige dag (>= 4 kWh)
+  tips.push(
+    solar.bestWindow
+      ? `Draai wasmachine en vaatwasser rechtstreeks tussen ${solar.bestWindow}: direct op zon verbruiken spaart ~${tariffs.batteryLossPercent}% batterijverlies uit.`
+      : `Draai grote toestellen overdag rechtstreeks op de zon om ~${tariffs.batteryLossPercent}% batterijverlies te vermijden.`,
+  );
+  tips.push('Zet de batterij op Zon-modus (ontladen tot 12%) zodat er maximale ruimte is voor alle zonnestroom.');
+  tips.push('Zet grote toestellen wel na elkaar (niet tegelijk), zodat bewolking geen onverwachte kwartierpiek veroorzaakt.');
+
+  return {
+    kind: 'sunny',
+    headline: `Zonnige dag (~${formatAmount(solar.todayTotalKWh, 'kWh')} zon) — maximaliseer direct gebruik`,
+    recommendedDod: 88,
+    recommendedLabel: 'Zon-modus (12%)',
+    tips,
+  };
 }

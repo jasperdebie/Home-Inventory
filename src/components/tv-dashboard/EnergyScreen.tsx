@@ -1,5 +1,6 @@
 import {
   computeApplianceAdvice,
+  computeCostSummary,
   computeHousePower,
   computeQuarterPeak,
   computeSelfConsumption,
@@ -7,6 +8,7 @@ import {
   describeGridPower,
   describeHouseSources,
   formatAmount,
+  formatEuro,
   formatPower,
   formatSafePower,
   formatTariff,
@@ -174,7 +176,17 @@ function peakStatusMeta(status: PeakGuardStatus, t: EnergyTheme) {
   }
 }
 
-function PeakGuardCard({ guard, peakMonthW, t }: { guard: QuarterPeakGuard; peakMonthW: number | null; t: EnergyTheme }) {
+function PeakGuardCard({
+  guard,
+  peakMonthW,
+  extraMonthEur,
+  t,
+}: {
+  guard: QuarterPeakGuard;
+  peakMonthW: number | null;
+  extraMonthEur: number | null;
+  t: EnergyTheme;
+}) {
   const meta = peakStatusMeta(guard.status, t);
   const currentPct = Math.min(100, (guard.currentDemandW / guard.referencePeakW) * 100);
   const projectedPct = Math.min(100, (guard.projectedPeakW / guard.referencePeakW) * 100);
@@ -219,9 +231,11 @@ function PeakGuardCard({ guard, peakMonthW, t }: { guard: QuarterPeakGuard; peak
           <div className={`text-2xl font-semibold tabular-nums ${t.primary}`}>
             {formatPower(guard.referencePeakW)}
           </div>
-          {guard.usingMinimumFloor && peakMonthW !== null && (
+          {guard.usingMinimumFloor && peakMonthW !== null ? (
             <div className={`text-sm ${t.subtle}`}>piek {formatPower(peakMonthW)}</div>
-          )}
+          ) : extraMonthEur !== null && extraMonthEur > 0.05 ? (
+            <div className={`text-sm ${t.amber}`}>+{formatEuro(extraMonthEur)}/mnd</div>
+          ) : null}
         </div>
       </div>
     </div>
@@ -242,6 +256,7 @@ export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; 
   const updated = measuredAt.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const peakGuard = computeQuarterPeak(measuredAt, grid.averageDemandW, grid.powerW, grid.peakMonthW);
   const advice = computeApplianceAdvice(data, peakGuard, measuredAt.getHours());
+  const costs = computeCostSummary(data);
   const batteryOnline = battery.socPercent !== null;
   const housePowerW = computeHousePower(grid.powerW, pv.powerW, battery.powerW, batteryOnline);
   const houseSources = describeHouseSources(grid.powerW, pv.powerW, battery.powerW, batteryOnline);
@@ -281,7 +296,12 @@ export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; 
       <div>
         <h2 className={`mb-4 text-2xl font-semibold ${t.heading}`}>📈 Kwartierpiek-bewaker</h2>
         {peakGuard ? (
-          <PeakGuardCard guard={peakGuard} peakMonthW={grid.peakMonthW} t={t} />
+          <PeakGuardCard
+            guard={peakGuard}
+            peakMonthW={grid.peakMonthW}
+            extraMonthEur={costs.capacityMonthExtraEur}
+            t={t}
+          />
         ) : (
           <div className="grid grid-cols-2 gap-3">
             <Tile label="Piek deze maand" value={grid.peakMonthW === null ? '–' : formatPower(grid.peakMonthW)} t={t} />
@@ -297,11 +317,21 @@ export function EnergyScreen({ data, error, t }: { data: EnergySnapshot | null; 
             sub={selfConsumption ? `${selfConsumption.percent}% zelf gebruikt` : undefined}
             t={t}
           />
-          <Tile label="Afgenomen" value={formatAmount(grid.importTodayKWh, 'kWh')} t={t} />
+          <Tile
+            label="Afgenomen"
+            value={formatAmount(grid.importTodayKWh, 'kWh')}
+            sub={costs.electricityTodayEur !== null ? formatEuro(costs.electricityTodayEur) : undefined}
+            t={t}
+          />
           <Tile label="Teruggeleverd" value={formatAmount(grid.exportTodayKWh, 'kWh')} t={t} />
           <Tile label="Batterij geladen" value={formatAmount(battery.chargedTodayKWh, 'kWh')} t={t} />
           <Tile label="Batterij ontladen" value={formatAmount(battery.dischargedTodayKWh, 'kWh')} t={t} />
-          <Tile label="Gas" value={formatAmount(gas.todayM3, 'm³', 2)} sub={formatTariff(grid.tariff)} t={t} />
+          <Tile
+            label="Gas"
+            value={formatAmount(gas.todayM3, 'm³', 2)}
+            sub={costs.gasTodayEur !== null ? `${formatEuro(costs.gasTodayEur)} · ${formatTariff(grid.tariff)}` : formatTariff(grid.tariff)}
+            t={t}
+          />
         </div>
 
         <p className={`mt-6 text-base ${error ? t.red : t.subtle}`}>

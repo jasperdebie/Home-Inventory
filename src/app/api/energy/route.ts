@@ -198,6 +198,10 @@ export async function GET() {
     ]);
 
     const stateById = new Map(states.map((s) => [s.entity_id, s.state]));
+    const rawState = (key: EnergyEntityKey) => {
+      const s = stateById.get(ENERGY_ENTITIES[key]);
+      return s && s !== 'unknown' && s !== 'unavailable' ? s : null;
+    };
     const value = (key: EnergyEntityKey) => toNumber(stateById.get(ENERGY_ENTITIES[key]));
     const today = (key: DailyKey) => diff(value(key), start?.[key] ?? null);
 
@@ -227,6 +231,8 @@ export async function GET() {
         capacityKWh: whToKWh(value('batteryCapacity')),
         chargedTodayKWh: today('batteryCharged'),
         dischargedTodayKWh: today('batteryDischarged'),
+        dodPercent: value('batteryDod'),
+        operatingMode: rawState('batteryMode'),
       },
       pv: {
         powerW: value('pvPower'),

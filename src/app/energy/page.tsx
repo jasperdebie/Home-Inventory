@@ -173,7 +173,7 @@ export default function EnergyPage() {
       if (!res.ok) {
         toast(body.error ?? 'Piekbuffer schakelen mislukt', 'error');
       } else {
-        toast(start ? '🔌 Piekbuffer bijladen gestart (900 W tot 40%)' : '✓ Bijladen gestopt · terug in Auto-modus');
+        toast(start ? '🔌 Piekbuffer bijladen gestart (800 W tot 40%)' : '✓ Bijladen gestopt · terug in Auto-modus');
         await refetch();
       }
     } catch {
@@ -397,16 +397,16 @@ export default function EnergyPage() {
                   })}
                 </div>
                 <p className="text-xs text-gray-500">
-                  Op <strong>Piek-reserve (0 W)</strong> pauzeert het ontladen zodat je huidige batterijlading bewaard blijft (zonne-overschot laadt wél nog gewoon bij). Bij &gt; 1,5 kW netafname opent de automatisering direct terug naar <strong>2,5 kW</strong>.
+                  Op <strong>Piek-reserve (0 W)</strong> pauzeert het ontladen zodat je huidige batterijlading bewaard blijft (zonne-overschot laadt wél nog gewoon bij). Bij &gt; 1,5 kW netafname opent de automatisering direct terug naar <strong>800 W</strong> en vergrendelt na 1 minuut rustig verbruik weer terug.
                 </p>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-gray-900">
-                      {data.battery.bufferChargingActive ? '🔌 Piekbuffer is aan het bijladen (900 W)' : '🔌 Piekbuffer handmatig bijladen'}
+                      {data.battery.bufferChargingActive ? '🔌 Piekbuffer is aan het bijladen (800 W)' : '🔌 Piekbuffer handmatig bijladen'}
                     </div>
                     <div className="text-xs text-gray-500">
-                      Via Modbus TCP op 900 W — stopt automatisch bij 40% of bij &gt; 2,1 kW netafname.
+                      Via Modbus TCP op 800 W — stopt automatisch bij 40% of bij &gt; 2,1 kW netafname.
                     </div>
                   </div>
                   <Button
@@ -419,7 +419,7 @@ export default function EnergyPage() {
                       ? 'Bezig…'
                       : data.battery.bufferChargingActive
                         ? 'Stop bijladen'
-                        : 'Laad nu bij (900 W)'}
+                        : 'Laad nu bij (800 W)'}
                   </Button>
                 </div>
               </Card>

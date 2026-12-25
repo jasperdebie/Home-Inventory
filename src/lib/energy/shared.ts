@@ -72,14 +72,14 @@ export type EnergyTariffs = typeof ENERGY_TARIFFS;
 
 export const DISCHARGE_PRESETS = [
   {
-    watts: 2500,
-    label: 'Volledig actief',
-    shortDesc: 'Max. 2,5 kW · dekt verbruik & pieken',
+    watts: 800,
+    label: 'Volledig actief (800 W)',
+    shortDesc: 'Max. 800 W · veilig voor stopcontact',
   },
   {
-    watts: 800,
-    label: 'Rustig ontladen',
-    shortDesc: 'Max. 800 W · spaart batterij',
+    watts: 400,
+    label: 'Rustig ontladen (400 W)',
+    shortDesc: 'Max. 400 W · spaart batterij',
   },
   {
     watts: 0,
@@ -89,7 +89,7 @@ export const DISCHARGE_PRESETS = [
 ] as const;
 
 export const MAX_DISCHARGE_MIN_W = 0;
-export const MAX_DISCHARGE_MAX_W = 2500;
+export const MAX_DISCHARGE_MAX_W = 800;
 
 export const ENERGY_AUTOMATIONS = [
   {
@@ -97,14 +97,14 @@ export const ENERGY_AUTOMATIONS = [
     entityId: 'automation.energie_piekbuffer_bijladen_modbus_tcp',
     icon: '🔌',
     label: 'Piekbuffer bijladen op grijze dagen (15:00)',
-    description: 'Laadt via Modbus TCP rustig bij op 900 W tot 40% als de zon < 1,5 kWh was en SOC < 25%. Stopt direct bij 40% of > 2,1 kW netafname.',
+    description: 'Laadt via Modbus TCP rustig bij op 800 W tot 40% als de zon < 1,5 kWh was en SOC < 25%. Stopt direct bij 40% of > 2,1 kW netafname.',
   },
   {
     key: 'peakUnlock',
     entityId: 'automation.energie_automatische_piek_ontgrendeling_marstek',
     icon: '🔋',
     label: 'Automatische piek-ontgrendeling (Modbus)',
-    description: 'Houdt op grijze dagen de laatste ~35% vast (0 W ontladen) en opent via Modbus direct naar 2,5 kW zodra je > 1,5 kW van het net trekt.',
+    description: 'Houdt op grijze dagen de laatste ~35% vast (0 W), opent naar 800 W bij > 1,5 kW netafname en vergrendelt na 1 min rustig verbruik weer terug.',
   },
   {
     key: 'peakAlert',
@@ -118,7 +118,7 @@ export const ENERGY_AUTOMATIONS = [
     entityId: 'automation.energie_ochtend_stand_batterij_op_basis_van_weer',
     icon: '🌤️',
     label: 'Ochtend-stand via weer (07:30)',
-    description: 'Zet om 07:30 via Modbus TCP het ontladen open (2,5 kW) op zonnige dagen, of op Piek-reserve (0 W) op grijze dagen bij lage batterij.',
+    description: 'Zet om 07:30 via Modbus TCP het ontladen open (800 W) op zonnige dagen, of op Piek-reserve (0 W) op grijze dagen bij lage batterij.',
   },
   {
     key: 'solarReady',
@@ -644,13 +644,13 @@ export type DayStrategyKind = 'cloudy' | 'mixed' | 'sunny';
 export type DayStrategy = {
   kind: DayStrategyKind;
   headline: string;
-  recommendedMaxDischargeW: 0 | 2500;
+  recommendedMaxDischargeW: 0 | 800;
   recommendedLabel: string;
   tips: string[];
 };
 
 /**
- * Slimme dagstrategie voor een 1,5 kWp + 5,12 kWh Marstek (Modbus TCP) + vast enkelvoudig contract in Vlaanderen.
+ * Slimme dagstrategie voor een 1,5 kWp + 5,12 kWh Marstek (Modbus TCP, max. 800 W) + vast enkelvoudig contract in Vlaanderen.
  */
 export function computeDayStrategy(
   snapshot: EnergySnapshot,
@@ -670,7 +670,7 @@ export function computeDayStrategy(
   if (solar.todayTotalKWh < 1.5) {
     tips.push(
       reserveActive
-        ? 'Piek-reserve (0 W ontladen) staat actief — bij > 1,5 kW netafname opent Modbus automatisch naar 2,5 kW om je piek op te vangen.'
+        ? 'Piek-reserve (0 W ontladen) staat actief — bij > 1,5 kW netafname opent Modbus automatisch naar 800 W om je piek te drukken.'
         : 'Houd op grijze dagen je batterijreserve vast (Piek-reserve 0 W) zodat ze klaarstaat voor kook- of waspieken i.p.v. op sluimerverbruik leeg te lopen.',
     );
     tips.push(
@@ -680,7 +680,7 @@ export function computeDayStrategy(
       `Vast enkelvoudig tarief (${nl(tariffs.importPerKWh * 100, 1)} c€/kWh): je batterij verliest ~${lossPct}% per cyclus — laad alleen een kleine piekbuffer (~40%) bij, niet helemaal vol.`,
     );
     if (solar.tomorrowTotalKWh >= 3.5) {
-      tips.push(`Morgen wordt zonniger (~${formatAmount(solar.tomorrowTotalKWh, 'kWh')}): dan mag de batterij weer volledig open.`);
+      tips.push(`Morgen wordt zonniger (~${formatAmount(solar.tomorrowTotalKWh, 'kWh')}): dan mag de batterij weer volledig open (800 W).`);
     }
     return {
       kind: 'cloudy',
@@ -702,7 +702,7 @@ export function computeDayStrategy(
         `Morgen wordt grijs (~${formatAmount(solar.tomorrowTotalKWh, 'kWh')} zon): houd vanavond een piek-reserve (~35%) over.`,
       );
     } else {
-      tips.push('Batterij mag op Volledig actief (2,5 kW): er komt voldoende zon om bij te laden.');
+      tips.push('Batterij mag op Volledig actief (800 W): er komt voldoende zon om bij te laden.');
     }
     if (grid.peakMonthW !== null && grid.peakMonthW > MIN_CAPACITY_PEAK_W) {
       tips.push(`Huidige maandpiek is ${formatPower(grid.peakMonthW)} — vermijd twee verwarmende toestellen in hetzelfde kwartier.`);
@@ -711,8 +711,8 @@ export function computeDayStrategy(
     return {
       kind: 'mixed',
       headline: `Wisselvallige dag (~${formatAmount(solar.todayTotalKWh, 'kWh')} zon) — combineer zon & spreiding`,
-      recommendedMaxDischargeW: recommendReserve ? 0 : 2500,
-      recommendedLabel: recommendReserve ? 'Piek-reserve (0 W)' : 'Volledig actief (2,5 kW)',
+      recommendedMaxDischargeW: recommendReserve ? 0 : 800,
+      recommendedLabel: recommendReserve ? 'Piek-reserve (0 W)' : 'Volledig actief (800 W)',
       tips,
     };
   }
@@ -723,14 +723,14 @@ export function computeDayStrategy(
       ? `Draai wasmachine en vaatwasser rechtstreeks tussen ${solar.bestWindow}: direct op zon verbruiken spaart ~${lossPct}% batterijverlies uit.`
       : `Draai grote toestellen overdag rechtstreeks op de zon om ~${lossPct}% batterijverlies te vermijden.`,
   );
-  tips.push('Zet de batterij op Volledig actief (2,5 kW) zodat er maximale ruimte is voor alle zonnestroom.');
+  tips.push('Zet de batterij op Volledig actief (800 W) zodat er maximale ruimte is voor alle zonnestroom.');
   tips.push('Zet grote toestellen wel na elkaar (niet tegelijk), zodat bewolking geen onverwachte kwartierpiek veroorzaakt.');
 
   return {
     kind: 'sunny',
     headline: `Zonnige dag (~${formatAmount(solar.todayTotalKWh, 'kWh')} zon) — maximaliseer direct gebruik`,
-    recommendedMaxDischargeW: 2500,
-    recommendedLabel: 'Volledig actief (2,5 kW)',
+    recommendedMaxDischargeW: 800,
+    recommendedLabel: 'Volledig actief (800 W)',
     tips,
   };
 }

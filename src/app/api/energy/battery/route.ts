@@ -4,7 +4,7 @@ import { ENERGY_ENTITIES, MAX_DISCHARGE_MAX_W, MAX_DISCHARGE_MIN_W } from '@/lib
 export const dynamic = 'force-dynamic';
 
 const TIMEOUT_MS = 12000;
-const BUFFER_CHARGE_WATTS = 900;
+const BUFFER_CHARGE_WATTS = 800;
 
 async function callHaService(
   url: string,

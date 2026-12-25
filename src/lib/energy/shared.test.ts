@@ -130,7 +130,7 @@ describe('computeApplianceAdvice', () => {
       capacityKWh: 5.12,
       chargedTodayKWh: 0,
       dischargedTodayKWh: 0,
-      maxDischargeW: 2500,
+      maxDischargeW: 800,
       operatingMode: 'Auto',
       efficiencyPercent: 76.2,
       bufferChargingActive: false,
@@ -223,7 +223,7 @@ describe('computeCostSummary & computeDayStrategy', () => {
       capacityKWh: 5.12,
       chargedTodayKWh: 0,
       dischargedTodayKWh: 0,
-      maxDischargeW: 2500,
+      maxDischargeW: 800,
       operatingMode: 'Auto',
       efficiencyPercent: 76.2,
       bufferChargingActive: false,
@@ -268,6 +268,6 @@ describe('computeCostSummary & computeDayStrategy', () => {
     });
     assert.ok(sunny);
     assert.equal(sunny.kind, 'sunny');
-    assert.equal(sunny.recommendedMaxDischargeW, 2500);
+    assert.equal(sunny.recommendedMaxDischargeW, 800);
   });
 });

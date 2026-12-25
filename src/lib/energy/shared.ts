@@ -10,18 +10,21 @@ export const ENERGY_ENTITIES = {
   gridExport: 'sensor.p1_meter_energy_export',
   gas: 'sensor.gas_meter_gas',
 
-  // Marstek Venus E 3.0 (integratie "Marstek Local").
-  batterySoc: 'sensor.venuse_3_0_battery_soc',
-  batteryRemaining: 'sensor.venuse_3_0_battery_remaining_capacity',
-  batteryCapacity: 'sensor.venuse_3_0_battery_capacity',
+  // Marstek Venus E 3.0 — primair via bekabelde Modbus TCP (192.168.1.47:502).
+  batterySoc: 'sensor.marstek_venus_modbus_battery_soc',
+  batteryRemainingKWh: 'sensor.marstek_venus_modbus_stored_energy',
+  batteryCapacityKWh: 'sensor.marstek_venus_modbus_battery_total_energy',
+  // AC-vermogen op Modbus TCP: negatief = laden, positief = ontladen.
+  batteryNetPower: 'sensor.marstek_venus_modbus_ac_power',
+  batteryChargedDaily: 'sensor.marstek_venus_modbus_daily_charging_energy',
+  batteryDischargedDaily: 'sensor.marstek_venus_modbus_daily_discharging_energy',
+  batteryEfficiency: 'sensor.marstek_venus_modbus_round_trip_efficiency_total',
+  batteryMode: 'select.marstek_venus_modbus_user_work_mode',
+  batteryModbusControl: 'switch.marstek_venus_modbus_rs485_control_mode',
+  batteryForceMode: 'select.marstek_venus_modbus_force_mode',
+  batterySetChargePower: 'number.marstek_venus_modbus_set_charge_power',
+  // Depth of Discharge blijft beschikbaar via Marstek Local.
   batteryDod: 'number.venuse_3_0_depth_of_discharge',
-  batteryMode: 'select.venuse_3_0_operating_mode',
-  // Netto batterijvermogen: positief = ontladen, negatief = laden.
-  batteryNetPower: 'sensor.energy_battery_fitnessruimte_venuse_3_0_marstek_discharging_power_fitnessruimte_venuse_3_0_marstek_charging_power_net_power',
-  batteryChargingPower: 'sensor.fitnessruimte_venuse_3_0_marstek_charging_power',
-  batteryDischargingPower: 'sensor.fitnessruimte_venuse_3_0_marstek_discharging_power',
-  batteryCharged: 'sensor.fitnessruimte_venuse_3_0_marstek_charged_energy',
-  batteryDischarged: 'sensor.fitnessruimte_venuse_3_0_marstek_discharged_energy',
 
   // SMA Sunny Boy 1.5 (integratie "SMA Solar").
   pvPower: 'sensor.sn_1930103307_grid_power',
@@ -36,8 +39,6 @@ export const DAILY_COUNTERS = [
   'gridImport',
   'gridExport',
   'gas',
-  'batteryCharged',
-  'batteryDischarged',
   'pvTotalYieldKWh',
 ] as const satisfies readonly EnergyEntityKey[];
 
@@ -64,8 +65,8 @@ export const ENERGY_TARIFFS = {
   gasPerM3: 0.7903,
   // Fluvius capaciteitstarief: € 57,08/kW/jaar excl. btw × 1,06
   capacityPerKwYear: 60.5,
-  // Typisch round-trip verlies van de AC-gekoppelde thuisbatterij.
-  batteryLossPercent: 20,
+  // Fallback round-trip verlies als het echte gemeten rendement uit Modbus nog niet bekend is.
+  batteryLossPercent: 24,
 } as const;
 
 export type EnergyTariffs = typeof ENERGY_TARIFFS;
@@ -95,6 +96,13 @@ export const DOD_MIN = 30;
 export const DOD_MAX = 88;
 
 export const ENERGY_AUTOMATIONS = [
+  {
+    key: 'peakBufferCharge',
+    entityId: 'automation.energie_piekbuffer_bijladen_modbus_tcp',
+    icon: '🔌',
+    label: 'Piekbuffer bijladen op grijze dagen (15:00)',
+    description: 'Laadt via Modbus TCP rustig bij op 900 W tot 40% als de zon < 1,5 kWh was en SOC < 25%. Stopt direct bij 40% of > 2,1 kW netafname.',
+  },
   {
     key: 'peakUnlock',
     entityId: 'automation.energie_automatische_piek_ontgrendeling_marstek',
@@ -173,6 +181,8 @@ export type EnergySnapshot = {
     dischargedTodayKWh: number | null;
     dodPercent: number | null;
     operatingMode: string | null;
+    efficiencyPercent: number | null;
+    bufferChargingActive: boolean;
   };
   pv: {
     powerW: number | null;
@@ -619,6 +629,10 @@ export function computeDayStrategy(
   if (!solar) return null;
 
   const perKwMonth = formatEuro(tariffs.capacityPerKwYear / 12);
+  const lossPct =
+    battery.efficiencyPercent !== null && battery.efficiencyPercent > 0 && battery.efficiencyPercent < 100
+      ? Math.round(100 - battery.efficiencyPercent)
+      : tariffs.batteryLossPercent;
   const currentDod = battery.dodPercent;
   const tips: string[] = [];
 
@@ -633,7 +647,7 @@ export function computeDayStrategy(
       `Spreid grote toestellen over aparte kwartieren: elke extra kW op je maandpiek kost ${perKwMonth}/maand (${formatEuro(tariffs.capacityPerKwYear)}/jaar).`,
     );
     tips.push(
-      `Vast enkelvoudig tarief (${nl(tariffs.importPerKWh * 100, 1)} c€/kWh): 's nachts stroom uit het net in de batterij laden verliest ~${tariffs.batteryLossPercent}% en loont niet.`,
+      `Vast enkelvoudig tarief (${nl(tariffs.importPerKWh * 100, 1)} c€/kWh): je batterij verliest ~${lossPct}% per cyclus — laad alleen een kleine piekbuffer (~40%) bij, niet helemaal vol.`,
     );
     if (solar.tomorrowTotalKWh >= 3.5) {
       tips.push(`Morgen wordt zonniger (~${formatAmount(solar.tomorrowTotalKWh, 'kWh')}): dan mag de batterij weer volledig vrij.`);
@@ -650,7 +664,7 @@ export function computeDayStrategy(
   if (solar.todayTotalKWh < 4.0) {
     if (solar.bestWindow) {
       tips.push(
-        `Beste zon rond ${solar.bestWindow} (piek ~${formatPower(solar.peakW)}): draai één groot toestel in dat venster om ~${tariffs.batteryLossPercent}% batterijverlies te vermijden.`,
+        `Beste zon rond ${solar.bestWindow} (piek ~${formatPower(solar.peakW)}): draai één groot toestel in dat venster om ~${lossPct}% batterijverlies te vermijden.`,
       );
     }
     if (solar.tomorrowTotalKWh < 1.5) {
@@ -675,8 +689,8 @@ export function computeDayStrategy(
   // Zonnige dag (>= 4 kWh)
   tips.push(
     solar.bestWindow
-      ? `Draai wasmachine en vaatwasser rechtstreeks tussen ${solar.bestWindow}: direct op zon verbruiken spaart ~${tariffs.batteryLossPercent}% batterijverlies uit.`
-      : `Draai grote toestellen overdag rechtstreeks op de zon om ~${tariffs.batteryLossPercent}% batterijverlies te vermijden.`,
+      ? `Draai wasmachine en vaatwasser rechtstreeks tussen ${solar.bestWindow}: direct op zon verbruiken spaart ~${lossPct}% batterijverlies uit.`
+      : `Draai grote toestellen overdag rechtstreeks op de zon om ~${lossPct}% batterijverlies te vermijden.`,
   );
   tips.push('Zet de batterij op Zon-modus (ontladen tot 12%) zodat er maximale ruimte is voor alle zonnestroom.');
   tips.push('Zet grote toestellen wel na elkaar (niet tegelijk), zodat bewolking geen onverwachte kwartierpiek veroorzaakt.');

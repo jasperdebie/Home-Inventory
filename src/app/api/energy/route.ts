@@ -217,13 +217,18 @@ export async function GET() {
       };
     });
 
-    const charging = value('batteryChargingPower');
-    const discharging = value('batteryDischargingPower');
-    const fallbackBatteryPower = charging !== null && discharging !== null ? discharging - charging : null;
     const whToKWh = (wh: number | null) => (wh === null ? null : wh / 1000);
 
     // SMA Sunny Boy 1.5 levert daily_yield in Wh; bij slaapstand vallen we terug op total_yield vs middernacht.
     const pvDailyKWh = whToKWh(value('pvDailyYieldWh')) ?? today('pvTotalYieldKWh');
+    const modbusControlOn = stateById.get(ENERGY_ENTITIES.batteryModbusControl) === 'on';
+    const forceMode = rawState('batteryForceMode');
+    const modeLabel =
+      modbusControlOn && forceMode === 'charge'
+        ? 'Buffer laden'
+        : rawState('batteryMode') === 'anti_feed'
+          ? 'Auto'
+          : rawState('batteryMode');
 
     const snapshot: EnergySnapshot = {
       updatedAt: now.toISOString(),
@@ -238,13 +243,15 @@ export async function GET() {
       gas: { todayM3: today('gas') },
       battery: {
         socPercent: value('batterySoc'),
-        powerW: value('batteryNetPower') ?? fallbackBatteryPower,
-        remainingKWh: whToKWh(value('batteryRemaining')),
-        capacityKWh: whToKWh(value('batteryCapacity')),
-        chargedTodayKWh: today('batteryCharged'),
-        dischargedTodayKWh: today('batteryDischarged'),
+        powerW: value('batteryNetPower'),
+        remainingKWh: value('batteryRemainingKWh'),
+        capacityKWh: value('batteryCapacityKWh'),
+        chargedTodayKWh: value('batteryChargedDaily'),
+        dischargedTodayKWh: value('batteryDischargedDaily'),
         dodPercent: value('batteryDod'),
-        operatingMode: rawState('batteryMode'),
+        operatingMode: modeLabel,
+        efficiencyPercent: value('batteryEfficiency'),
+        bufferChargingActive: modbusControlOn && forceMode === 'charge',
       },
       pv: {
         powerW: value('pvPower'),

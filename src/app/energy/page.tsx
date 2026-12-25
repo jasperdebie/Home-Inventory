@@ -116,6 +116,7 @@ export default function EnergyPage() {
   const { data, error, loading, refreshing, refetch } = useEnergy(true);
   const { toast } = useToast();
   const [savingDod, setSavingDod] = useState<number | null>(null);
+  const [savingBuffer, setSavingBuffer] = useState(false);
   const [savingAuto, setSavingAuto] = useState<EnergyAutomationKey | null>(null);
 
   const measuredAt = data ? new Date(data.updatedAt) : null;
@@ -164,6 +165,28 @@ export default function EnergyPage() {
       toast('Geen verbinding met de server', 'error');
     } finally {
       setSavingDod(null);
+    }
+  }
+
+  async function toggleBufferCharge(start: boolean) {
+    setSavingBuffer(true);
+    try {
+      const res = await fetch('/api/energy/battery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bufferCharge: start }),
+      });
+      const body = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toast(body.error ?? 'Piekbuffer schakelen mislukt', 'error');
+      } else {
+        toast(start ? '🔌 Piekbuffer bijladen gestart (900 W tot 40%)' : '✓ Bijladen gestopt · terug in Auto-modus');
+        await refetch();
+      }
+    } catch {
+      toast('Geen verbinding met de server', 'error');
+    } finally {
+      setSavingBuffer(false);
     }
   }
 
@@ -285,6 +308,8 @@ export default function EnergyPage() {
                         <div className="mt-2 text-xs text-gray-500">
                           {formatAmount(data.battery.remainingKWh, 'kWh')}
                           {data.battery.capacityKWh !== null && ` van ${formatAmount(data.battery.capacityKWh, 'kWh')}`} beschikbaar
+                          {data.battery.efficiencyPercent !== null &&
+                            ` · rendement ${Math.round(data.battery.efficiencyPercent)}%`}
                         </div>
                       )}
                     </>
@@ -422,6 +447,29 @@ export default function EnergyPage() {
                 <p className="text-xs text-gray-500">
                   Op <strong>Piek-reserve (30%)</strong> stopt de Marstek met normaal ontladen zodra ze op 30% zit, zodat ze op grijze dagen niet leegloopt op sluimerverbruik. Zet terug op <strong>Zon-modus (12%)</strong> vlak voor je gaat koken of wassen zodat die ~1,5 kWh je piek opvangt.
                 </p>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-gray-900">
+                      {data.battery.bufferChargingActive ? '🔌 Piekbuffer is aan het bijladen (900 W)' : '🔌 Piekbuffer handmatig bijladen'}
+                    </div>
+                    <div className="text-xs text-gray-500">
+                      Via Modbus TCP op 900 W — stopt automatisch bij 40% of bij &gt; 2,1 kW netafname.
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant={data.battery.bufferChargingActive ? 'danger' : 'secondary'}
+                    disabled={savingBuffer}
+                    onClick={() => void toggleBufferCharge(!data.battery.bufferChargingActive)}
+                  >
+                    {savingBuffer
+                      ? 'Bezig…'
+                      : data.battery.bufferChargingActive
+                        ? 'Stop bijladen'
+                        : 'Laad nu bij (900 W)'}
+                  </Button>
+                </div>
               </Card>
             </section>
 

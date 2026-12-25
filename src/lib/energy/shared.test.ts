@@ -121,6 +121,8 @@ describe('computeApplianceAdvice', () => {
       dischargedTodayKWh: 0,
       dodPercent: 88,
       operatingMode: 'Auto',
+      efficiencyPercent: 76.2,
+      bufferChargingActive: false,
     },
     pv: {
       powerW: 200,
@@ -211,6 +213,8 @@ describe('computeCostSummary & computeDayStrategy', () => {
       dischargedTodayKWh: 0,
       dodPercent: 88,
       operatingMode: 'Auto',
+      efficiencyPercent: 76.2,
+      bufferChargingActive: false,
     },
     pv: { powerW: 50, todayKWh: 2.5 },
     solar: {

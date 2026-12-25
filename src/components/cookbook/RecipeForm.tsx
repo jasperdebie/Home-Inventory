@@ -380,6 +380,46 @@ export function RecipeForm({ open, onClose, onSubmit, initial, allRecipes = [] }
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const [importUrl, setImportUrl] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState(false);
+
+  async function handleImport() {
+    const url = importUrl.trim();
+    if (!url) return;
+    setImporting(true);
+    setError('');
+    try {
+      const res = await fetch('/api/recipes/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Recept importeren mislukt');
+
+      const d = data.draft;
+      setTitle(d.title);
+      setCategory(d.category ?? '');
+      setPreparation(d.preparation);
+      setServings(d.servings);
+      setPrepTime(d.prep_time?.toString() ?? '');
+      setExtraTime(d.extra_time ?? '');
+      setExtraTimeLabel(d.extra_time_label ?? '');
+      setImageUrl(d.image_url ?? '');
+      setTags(d.tags);
+      setTagInput('');
+      setSource(d.source ?? '');
+      setNotes(d.notes ?? '');
+      setStorage(d.storage ?? '');
+      setIngredients(d.ingredients.length ? d.ingredients : [emptyIngredient()]);
+      setImported(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Recept importeren mislukt');
+    } finally {
+      setImporting(false);
+    }
+  }
 
   async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -448,6 +488,8 @@ export function RecipeForm({ open, onClose, onSubmit, initial, allRecipes = [] }
       setComponents([]);
     }
     setError('');
+    setImportUrl('');
+    setImported(false);
   }, [open, initial]);
 
   const handleTagKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -573,6 +615,47 @@ export function RecipeForm({ open, onClose, onSubmit, initial, allRecipes = [] }
         <form onSubmit={handleSubmit} className="overflow-y-auto flex-1 px-5 py-4 space-y-5">
           {error && (
             <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-xl">{error}</p>
+          )}
+
+          {/* Import via link */}
+          {!initial && (
+            <div className="rounded-2xl border border-dashed border-[var(--cb-line)] bg-[var(--cb-accent-soft)] p-3">
+              <label className="block text-sm font-medium text-[var(--cb-ink)] mb-1.5">
+                🔗 Importeer via link
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={importUrl}
+                  onChange={(e) => setImportUrl(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleImport();
+                    }
+                  }}
+                  placeholder="https://… link naar een recept"
+                  disabled={importing}
+                  className="flex-1 min-w-0 px-4 py-2.5 rounded-2xl border border-[var(--cb-line)] text-[var(--cb-ink)] text-sm bg-white outline-none focus:border-[var(--cb-accent)] disabled:opacity-60"
+                />
+                <button
+                  type="button"
+                  onClick={handleImport}
+                  disabled={importing || !importUrl.trim()}
+                  className="px-4 py-2.5 rounded-2xl bg-[var(--cb-accent)] text-white text-sm font-medium disabled:opacity-50"
+                >
+                  {importing ? 'Bezig…' : 'Ophalen'}
+                </button>
+              </div>
+              {importing && (
+                <p className="text-xs text-[var(--cb-muted)] mt-2">Recept wordt opgehaald, dit duurt een paar seconden…</p>
+              )}
+              {imported && !importing && (
+                <p className="text-xs text-green-700 mt-2">
+                  ✓ Voorstel ingevuld. Controleer alles en pas aan waar nodig, en klik daarna op Opslaan.
+                </p>
+              )}
+            </div>
           )}
 
           {/* Title */}

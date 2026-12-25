@@ -187,7 +187,7 @@ export function RecipeDetail({ recipe, onClose, onEdit, onToggleFavorite, onOpen
       <div className="max-w-2xl mx-auto px-4 pb-12">
         {/* Photo */}
         {recipe.image_url ? (
-          <div className="mt-4 rounded-2xl overflow-hidden h-56 sm:h-72">
+          <div className="mt-4 rounded-2xl overflow-hidden h-72 sm:h-96">
             <img src={recipe.image_url} alt={recipe.title} className="w-full h-full object-cover" />
           </div>
         ) : (

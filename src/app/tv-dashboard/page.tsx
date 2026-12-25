@@ -34,11 +34,11 @@ const BURN_IN_OFFSETS = [
   [-3, -2],
 ];
 
-const SCREEN_LABELS = ['Binnenkort', 'Voorraad', 'Boodschappen', 'Energie'] as const;
+const SCREEN_LABELS = ['Binnenkort', 'Energie', 'Voorraad', 'Boodschappen'] as const;
 type ScreenIndex = 0 | 1 | 2 | 3;
 const SCREENS = [0, 1, 2, 3] as const;
 const LAST_SCREEN: ScreenIndex = 3;
-const ENERGY_SCREEN: ScreenIndex = 3;
+const ENERGY_SCREEN: ScreenIndex = 1;
 
 type ThemeMode = 'auto' | 'light' | 'dark';
 
@@ -486,7 +486,11 @@ function Dashboard({ now }: { now: Date }) {
             </section>
 
             <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
-              <SectionTitle icon="⏳" title="Bijna over datum" count={expiring.length} t={t} />
+              <EnergyScreen data={energy} error={energyError} dark={!useLight} t={t} />
+            </section>
+
+            <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
+              <SectionTitle icon="⏳"title="Bijna over datum" count={expiring.length} t={t} />
               {expiring.length === 0 ? (
                 <EmptyState text="Niets vervalt deze week. 👍" t={t} />
               ) : (
@@ -545,10 +549,6 @@ function Dashboard({ now }: { now: Date }) {
                   )}
                 </>
               )}
-            </section>
-
-            <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
-              <EnergyScreen data={energy} error={energyError} dark={!useLight} t={t} />
             </section>
           </div>
         </div>

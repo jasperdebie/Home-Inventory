@@ -16,6 +16,7 @@ import {
   computeQuarterPeak,
   computeSelfConsumption,
   describeBatteryPower,
+  describeCarCharging,
   DISCHARGE_PRESETS,
   ENERGY_AUTOMATIONS,
   ENERGY_TARIFFS,
@@ -122,6 +123,13 @@ export default function EnergyPage() {
 
   const measuredAt = data ? new Date(data.updatedAt) : null;
   const batteryStatus = data ? describeBatteryPower(data.battery.powerW) : null;
+  const carChargeStatus = data?.car
+    ? describeCarCharging(data.car.charging, data.car.chargeState, data.car.chargePowerKw, data.carChargingHome)
+    : null;
+  const carUpdatedTime =
+    data?.car?.lastUpdated && !Number.isNaN(Date.parse(data.car.lastUpdated))
+      ? new Date(data.car.lastUpdated).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })
+      : null;
   const updated = measuredAt
     ? measuredAt.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : null;
@@ -304,45 +312,116 @@ export default function EnergyPage() {
               <BatteryCountdownBanner action={data.battery.pendingAction} onComplete={() => void refetch()} />
 
               <Card
-                className={`flex flex-wrap items-center justify-between gap-3 p-4 ${
-                  data.carChargingHome ? 'border-sky-300 bg-sky-50/70' : ''
+                className={`space-y-3 p-4 ${
+                  data.carChargingHome || data.car?.charging ? 'border-sky-300 bg-sky-50/70' : ''
                 }`}
               >
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className="text-2xl">🚗</span>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-gray-900">Auto aan het opladen (thuis)</span>
-                      {data.carChargingHome && (
-                        <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-white">
-                          Actief
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="text-2xl">🚗</span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-gray-900">
+                          {data.car?.name ?? 'Auto aan het opladen (thuis)'}
+                        </span>
+                        {data.carChargingHome && (
+                          <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                            Thuisladen actief
+                          </span>
+                        )}
+                        {data.car?.locked !== null && data.car?.locked !== undefined && (
+                          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">
+                            {data.car.locked ? '🔒 Vergrendeld' : '🔓 Ontgrendeld'}
+                          </span>
+                        )}
+                      </div>
+                      {carChargeStatus && (
+                        <div className={`mt-0.5 text-xs font-medium ${TONE_CLASS[carChargeStatus.tone]}`}>
+                          {carChargeStatus.label}
+                          {data.car?.targetSocPercent !== null && data.car?.targetSocPercent !== undefined
+                            ? ` · laaddoel ${Math.round(data.car.targetSocPercent)}%`
+                            : ''}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs font-medium text-gray-600">Thuisladen</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={data.carChargingHome}
+                      aria-label="Auto aan het opladen"
+                      disabled={savingCar}
+                      onClick={() => void toggleCarCharging(!data.carChargingHome)}
+                      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-40 ${
+                        data.carChargingHome ? 'bg-sky-600' : 'bg-gray-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                          data.carChargingHome ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {data.car && data.car.socPercent !== null && (
+                  <div className="space-y-2 border-t border-gray-100/90 pt-3">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <div className="flex items-baseline gap-2.5">
+                        <span className="text-xl font-bold tabular-nums text-gray-900">
+                          {Math.round(data.car.socPercent)}%
+                        </span>
+                        {data.car.rangeKm !== null && (
+                          <span className="text-sm font-medium tabular-nums text-gray-700">
+                            {Math.round(data.car.rangeKm)} km bereik
+                          </span>
+                        )}
+                      </div>
+                      {data.car.energyKWh !== null && (
+                        <span className="text-xs tabular-nums text-gray-500">
+                          {formatAmount(data.car.energyKWh, 'kWh')}
+                          {data.car.capacityKWh !== null && ` / ${formatAmount(data.car.capacityKWh, 'kWh')}`}
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 text-xs text-gray-500">
-                      {data.carChargingHome
-                        ? 'Thuisbatterij gepauzeerd (0 W) zodat ze niet leegloopt in je bedrijfswagen · gaat automatisch uit na 2 min onder 1 kW.'
-                        : 'Zet aan zodra je de ID.7 inplugt — pauzeert je thuisbatterij (0 W) en gaat automatisch uit na 2 min onder 1 kW.'}
-                    </p>
+                    <div className="relative h-2.5 overflow-hidden rounded-full bg-gray-100">
+                      <div
+                        className={`h-full rounded-full transition-all duration-700 ${socBarColor(data.car.socPercent)}`}
+                        style={{ width: `${Math.min(100, Math.max(0, data.car.socPercent))}%` }}
+                      />
+                      {data.car.targetSocPercent !== null && data.car.targetSocPercent < 100 && (
+                        <div
+                          className="absolute inset-y-0 w-0.5 bg-gray-500/70"
+                          style={{ left: `${Math.min(100, Math.max(0, data.car.targetSocPercent))}%` }}
+                          title={`Laaddoel ${Math.round(data.car.targetSocPercent)}%`}
+                        />
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400">
+                      <span>
+                        {data.car.mileageKm !== null
+                          ? `${Math.round(data.car.mileageKm).toLocaleString('nl-BE')} km`
+                          : ''}
+                        {data.car.mileageKm !== null && data.car.outsideTempC !== null ? ' · ' : ''}
+                        {data.car.outsideTempC !== null ? `buiten ${formatAmount(data.car.outsideTempC, '°C')}` : ''}
+                      </span>
+                      <span>
+                        {carUpdatedTime
+                          ? `VW-meting ${carUpdatedTime}${data.car.minutesAgo !== null ? ` (${data.car.minutesAgo} min geleden)` : ''}`
+                          : 'VW EU Data Act (elke 15 min)'}
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={data.carChargingHome}
-                  aria-label="Auto aan het opladen"
-                  disabled={savingCar}
-                  onClick={() => void toggleCarCharging(!data.carChargingHome)}
-                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-40 ${
-                    data.carChargingHome ? 'bg-sky-600' : 'bg-gray-300'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                      data.carChargingHome ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
+                )}
+
+                <p className="text-xs text-gray-500">
+                  {data.carChargingHome
+                    ? 'Thuisbatterij gepauzeerd (0 W) zodat ze niet leegloopt in je bedrijfswagen · gaat automatisch uit na 2 min onder 1 kW of zodra VW stopt met laden.'
+                    : 'Zet aan zodra je thuis inplugt (directe bescherming op 0 W), of laat het automatische VW-vangnet ingrijpen zodra AC-laden + > 1,2 kW thuisafname gedetecteerd wordt.'}
+                </p>
               </Card>
             </section>
 

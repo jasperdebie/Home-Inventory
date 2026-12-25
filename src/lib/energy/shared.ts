@@ -32,6 +32,23 @@ export const ENERGY_ENTITIES = {
 
   // Handmatige / automatische schakelaar voor thuisladen bedrijfswagen (VW ID.7).
   carChargingHome: 'input_boolean.auto_aan_het_opladen',
+
+  // Volkswagen ID.7 Tourer Pro (integratie "VW Group EU Data Act").
+  carIntegrationStatus: 'sensor.parking_id_7_tourer_pro_integration_status',
+  carBatterySoc: 'sensor.parking_id_7_tourer_pro_battery',
+  carRangeKm: 'sensor.parking_id_7_tourer_pro_electric_range',
+  carEnergyKWh: 'sensor.parking_id_7_tourer_pro_battery_energy',
+  carCapacityKWh: 'sensor.parking_id_7_tourer_pro_battery_capacity',
+  carTargetSoc: 'sensor.parking_id_7_tourer_pro_target_charge_level',
+  carChargePowerKw: 'sensor.parking_id_7_tourer_pro_charge_power',
+  carChargeState: 'sensor.parking_id_7_tourer_pro_charge_state',
+  carChargeType: 'sensor.parking_id_7_tourer_pro_charge_type',
+  carCharging: 'binary_sensor.parking_id_7_tourer_pro_charging',
+  carLocked: 'binary_sensor.parking_id_7_tourer_pro_vehicle_locked',
+  carMileageKm: 'sensor.parking_id_7_tourer_pro_mileage',
+  carOutsideTempC: 'sensor.parking_id_7_tourer_pro_outside_temperature',
+  carLastUpdated: 'sensor.parking_id_7_tourer_pro_last_vehicle_update',
+  carMinutesSinceSnapshot: 'sensor.parking_id_7_tourer_pro_minutes_since_last_snapshot',
 } as const;
 
 export type EnergyEntityKey = keyof typeof ENERGY_ENTITIES;
@@ -112,7 +129,7 @@ export const ENERGY_AUTOMATIONS = [
     entityId: 'automation.energie_thuisbatterij_beschermen_tijdens_autoladen',
     icon: '🚗',
     label: 'Thuisbatterij beschermen tijdens autoladen',
-    description: 'Zet de batterij op 0 W zodra "Auto aan het opladen" aanstaat en schakelt die knop automatisch uit na 2 min onder 1 kW.',
+    description: 'Zet de batterij op 0 W bij thuisladen (knop of VW ID.7-vangnet op AC + >1,2 kW) en schakelt automatisch uit na 2 min onder 1 kW.',
   },
   {
     key: 'peakBufferCharge',
@@ -177,6 +194,25 @@ export type SolarForecast = {
   hourlyToday: SolarHourEstimate[];
 };
 
+export type CarSnapshot = {
+  name: string;
+  socPercent: number | null;
+  rangeKm: number | null;
+  energyKWh: number | null;
+  capacityKWh: number | null;
+  targetSocPercent: number | null;
+  charging: boolean;
+  chargePowerKw: number | null;
+  chargeState: string | null;
+  chargeType: string | null;
+  locked: boolean | null;
+  mileageKm: number | null;
+  outsideTempC: number | null;
+  lastUpdated: string | null;
+  minutesAgo: number | null;
+  status: string | null;
+};
+
 export type EnergySnapshot = {
   updatedAt: string;
   grid: {
@@ -210,6 +246,7 @@ export type EnergySnapshot = {
   };
   solar: SolarForecast | null;
   carChargingHome: boolean;
+  car: CarSnapshot | null;
   automations: AutomationStatus[];
 };
 
@@ -248,6 +285,31 @@ export function formatTariff(tariff: number | null): string {
   if (tariff === 1) return 'Dagtarief';
   if (tariff === 2) return 'Nachttarief';
   return '–';
+}
+
+export function describeCarCharging(
+  charging: boolean,
+  chargeState: string | null,
+  chargePowerKw: number | null,
+  carChargingHome: boolean = false,
+): { label: string; tone: PowerTone } {
+  if (charging) {
+    const powerPart = chargePowerKw !== null && chargePowerKw >= 0.1 ? ` · ${nl(chargePowerKw, 1)} kW` : '';
+    return { label: `Aan het laden${powerPart}`, tone: 'green' };
+  }
+  if (carChargingHome) {
+    return { label: 'Thuisladen actief (handmatig)', tone: 'amber' };
+  }
+  if (chargeState === 'charge_state_ready_for_charging') {
+    return { label: 'Klaar om te laden', tone: 'muted' };
+  }
+  if (chargeState === 'charge_state_charge_purpose_reached' || chargeState === 'charge_state_conservation') {
+    return { label: 'Laaddoel bereikt', tone: 'green' };
+  }
+  if (chargeState === 'charge_state_not_ready_for_charging' || chargeState === 'charge_state_off') {
+    return { label: 'Niet aangesloten', tone: 'muted' };
+  }
+  return { label: 'Niet aan het laden', tone: 'muted' };
 }
 
 export function socBarColor(soc: number): string {

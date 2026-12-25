@@ -380,16 +380,32 @@ export function EnergyFlowDiagram({ data, dark = false, variant = 'app' }: Energ
         </div>
 
         <div className="flex flex-col items-center gap-1.5">
-          {data.carChargingHome && (
+          {(data.carChargingHome || data.car?.charging) ? (
             <div
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold tabular-nums ${
                 dark ? 'bg-sky-950/90 text-sky-300 border border-sky-700/60' : 'bg-sky-50 text-sky-800 border border-sky-200'
               }`}
             >
               <span>🚗</span>
-              <span>Auto laadt</span>
+              <span>
+                {data.car?.socPercent !== null && data.car?.socPercent !== undefined
+                  ? `ID.7 laadt · ${Math.round(data.car.socPercent)}%`
+                  : 'Auto laadt'}
+                {data.car?.charging && data.car.chargePowerKw !== null && data.car.chargePowerKw >= 0.1
+                  ? ` (${formatAmount(data.car.chargePowerKw, 'kW', 1)})`
+                  : ''}
+              </span>
             </div>
-          )}
+          ) : data.car && data.car.socPercent !== null ? (
+            <div className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${pillBg}`}>
+              <span>🚗</span>
+              <span>ID.7</span>
+              <span className="font-semibold">{Math.round(data.car.socPercent)}%</span>
+              {data.car.rangeKm !== null && (
+                <span className="hidden sm:inline">· {Math.round(data.car.rangeKm)} km</span>
+              )}
+            </div>
+          ) : null}
           <div className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${pillBg}`}>
             <span>🔥</span>
             <span className="hidden sm:inline">Gas vandaag</span>

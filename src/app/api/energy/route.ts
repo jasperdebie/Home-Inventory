@@ -11,6 +11,7 @@ import {
   UNLOCK_ABOVE_W,
   type AutomationStatus,
   type BatteryPendingAction,
+  type CarSnapshot,
   type EnergyEntityKey,
   type EnergySnapshot,
   type SolarForecast,
@@ -348,6 +349,39 @@ export async function GET() {
       battery.pendingAction = pendingAction;
     }
 
+    // Volkswagen ID.7 Tourer Pro (VW Group EU Data Act).
+    const carStatus = rawState('carIntegrationStatus');
+    const carSoc = value('carBatterySoc');
+    const carLockedRaw = rawState('carLocked');
+    const carLastUpdated = rawState('carLastUpdated');
+    const carMinutesAgo =
+      carLastUpdated && !Number.isNaN(Date.parse(carLastUpdated))
+        ? Math.max(0, Math.round((now.getTime() - Date.parse(carLastUpdated)) / 60000))
+        : value('carMinutesSinceSnapshot');
+
+    const car: CarSnapshot | null =
+      carStatus !== null || carSoc !== null
+        ? {
+            name: 'VW ID.7 Tourer Pro',
+            socPercent: carSoc,
+            rangeKm: value('carRangeKm'),
+            energyKWh: value('carEnergyKWh'),
+            capacityKWh: value('carCapacityKWh'),
+            targetSocPercent: value('carTargetSoc'),
+            charging: stateById.get(ENERGY_ENTITIES.carCharging) === 'on',
+            chargePowerKw: value('carChargePowerKw'),
+            chargeState: rawState('carChargeState'),
+            chargeType: rawState('carChargeType'),
+            // In Home Assistant (device_class: lock) betekent 'off' vergrendeld en 'on' ontgrendeld.
+            locked: carLockedRaw === null ? null : carLockedRaw === 'off',
+            mileageKm: value('carMileageKm'),
+            outsideTempC: value('carOutsideTempC'),
+            lastUpdated: carLastUpdated,
+            minutesAgo: carMinutesAgo,
+            status: carStatus,
+          }
+        : null;
+
     const snapshot: EnergySnapshot = {
       updatedAt: now.toISOString(),
       grid: {
@@ -367,6 +401,7 @@ export async function GET() {
       },
       solar,
       carChargingHome,
+      car,
       automations,
     };
 

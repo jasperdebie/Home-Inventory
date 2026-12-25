@@ -6,6 +6,7 @@ import {
   computeQuarterPeak,
   computeSelfConsumption,
   describeBatteryPower,
+  describeCarCharging,
   formatAmount,
   formatEuro,
   formatPeakTimestamp,
@@ -14,6 +15,7 @@ import {
   socBarColor,
   type AdviceLevel,
   type ApplianceAdvice,
+  type CarSnapshot,
   type EnergySnapshot,
   type PeakGuardStatus,
   type QuarterPeakGuard,
@@ -81,6 +83,45 @@ function BatteryBarCard({ battery, t }: { battery: EnergySnapshot['battery']; t:
           Rendement {Math.round(efficiencyPercent)}% · vandaag +{formatAmount(battery.chargedTodayKWh, 'kWh')} / −{formatAmount(battery.dischargedTodayKWh, 'kWh')}
         </div>
       )}
+    </div>
+  );
+}
+
+function CarCompactCard({
+  car,
+  carChargingHome,
+  t,
+}: {
+  car: CarSnapshot;
+  carChargingHome: boolean;
+  t: EnergyTheme;
+}) {
+  if (car.socPercent === null) return null;
+  const status = describeCarCharging(car.charging, car.chargeState, car.chargePowerKw, carChargingHome);
+  const border = carChargingHome || car.charging ? 'border-l-4 border-sky-500' : '';
+
+  return (
+    <div className={`rounded-2xl px-6 py-3.5 ${t.cardPlain} ${border}`}>
+      <div className="flex items-baseline justify-between gap-4">
+        <div className="flex items-baseline gap-3">
+          <span className="text-xl">🚗</span>
+          <span className={`text-2xl font-semibold tabular-nums ${t.strong}`}>{Math.round(car.socPercent)}%</span>
+          {car.rangeKm !== null && (
+            <span className={`text-lg font-medium tabular-nums ${t.primary}`}>{Math.round(car.rangeKm)} km</span>
+          )}
+          <span className={`text-base font-medium ${t[status.tone]}`}>{status.label}</span>
+        </div>
+        <span className={`text-sm tabular-nums ${t.muted}`}>
+          {car.name}
+          {car.targetSocPercent !== null ? ` · doel ${Math.round(car.targetSocPercent)}%` : ''}
+        </span>
+      </div>
+      <div className={`mt-2.5 h-2 overflow-hidden rounded-full ${t.track}`}>
+        <div
+          className={`h-full rounded-full transition-all duration-700 ${socBarColor(car.socPercent)}`}
+          style={{ width: `${Math.min(100, Math.max(0, car.socPercent))}%` }}
+        />
+      </div>
     </div>
   );
 }
@@ -290,6 +331,7 @@ export function EnergyScreen({
         <EnergyFlowDiagram data={data} dark={dark} variant="tv" />
         <BatteryBarCard battery={battery} t={t} />
         <BatteryCountdownBanner action={battery.pendingAction} dark={dark} />
+        {data.car && <CarCompactCard car={data.car} carChargingHome={data.carChargingHome} t={t} />}
       </div>
 
       {/* Rechterkolom: Kosten & Zelfconsumptie, Kwartierpiek-bewaker en Zonnevoorspelling */}

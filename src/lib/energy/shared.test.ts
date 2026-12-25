@@ -9,6 +9,7 @@ import {
   computePendingBatteryAction,
   computeQuarterPeak,
   computeSelfConsumption,
+  describeCarCharging,
   describeHouseSources,
   formatEuro,
   formatPeakTimestamp,
@@ -153,6 +154,7 @@ describe('computeApplianceAdvice', () => {
       hourlyToday: [],
     },
     carChargingHome: false,
+    car: null,
     automations: [],
   };
 
@@ -245,6 +247,7 @@ describe('computeCostSummary & computeDayStrategy', () => {
       hourlyToday: [],
     },
     carChargingHome: false,
+    car: null,
     automations: [],
   };
 
@@ -312,5 +315,26 @@ describe('computePendingBatteryAction', () => {
     assert.equal(pending.kind, 'unlock');
     assert.equal(pending.totalSeconds, 20);
     assert.equal(pending.targetAt, new Date(t0 + 12_000).toISOString());
+  });
+});
+
+describe('describeCarCharging', () => {
+  it('formats active charging with power, manual home charging, and idle states', () => {
+    assert.deepEqual(describeCarCharging(true, 'charge_state_charging', 2.3, true), {
+      label: 'Aan het laden · 2,3 kW',
+      tone: 'green',
+    });
+    assert.deepEqual(describeCarCharging(false, 'charge_state_ready_for_charging', 0, true), {
+      label: 'Thuisladen actief (handmatig)',
+      tone: 'amber',
+    });
+    assert.deepEqual(describeCarCharging(false, 'charge_state_ready_for_charging', 0, false), {
+      label: 'Klaar om te laden',
+      tone: 'muted',
+    });
+    assert.deepEqual(describeCarCharging(false, 'charge_state_charge_purpose_reached', 0, false), {
+      label: 'Laaddoel bereikt',
+      tone: 'green',
+    });
   });
 });

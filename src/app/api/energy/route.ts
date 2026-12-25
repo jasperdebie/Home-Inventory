@@ -1,12 +1,16 @@
 import { NextResponse } from 'next/server';
 import {
   buildSolarForecast,
+  computePendingBatteryAction,
   DAILY_COUNTERS,
   ENERGY_AUTOMATIONS,
   ENERGY_ENTITIES,
   parseHomeWizardPeakTimestamp,
+  RELOCK_BELOW_W,
   SOLAR_CONFIG,
+  UNLOCK_ABOVE_W,
   type AutomationStatus,
+  type BatteryPendingAction,
   type EnergyEntityKey,
   type EnergySnapshot,
   type SolarForecast,
@@ -23,7 +27,7 @@ const PEAK_TS_CACHE_TTL_MS = 5 * 60 * 1000;
 const BATTERY_GRACE_MS = 2 * 60 * 1000;
 const DEFAULT_P1_URL = 'http://192.168.1.59';
 
-type HaState = { entity_id: string; state: string; attributes?: { last_triggered?: string | null } };
+type HaState = { entity_id: string; state: string; last_changed?: string; lu?: number; attributes?: { last_triggered?: string | null } };
 type HaConfig = { latitude?: number; longitude?: number };
 type OpenMeteoResponse = { hourly?: { time?: string[]; global_tilted_irradiance?: (number | null)[] } };
 type P1DataResponse = { montly_power_peak_timestamp?: number | string | null };
@@ -208,6 +212,20 @@ async function getPeakMonthTimestamp(now: Date, peakMonthW: number | null): Prom
   return peakAt;
 }
 
+async function getPendingBatteryAction(
+  now: Date,
+  kind: 'relock' | 'unlock',
+): Promise<BatteryPendingAction | null> {
+  const start = new Date(now.getTime() - 2 * 60 * 1000);
+  const history = await haGet<HaState[][]>(
+    `/api/history/period/${encodeURIComponent(start.toISOString())}` +
+      `?filter_entity_id=${ENERGY_ENTITIES.gridPower}&minimal_response&no_attributes`,
+  );
+  const series = history[0];
+  if (!series || series.length === 0) return null;
+  return computePendingBatteryAction(series, kind, now.getTime());
+}
+
 export async function GET() {
   if (!haConfig()) {
     return NextResponse.json({ error: 'HA_URL en/of HA_TOKEN zijn niet ingesteld' }, { status: 503 });
@@ -272,6 +290,7 @@ export async function GET() {
       operatingMode: modeLabel,
       efficiencyPercent: value('batteryEfficiency'),
       bufferChargingActive: modbusControlOn && forceMode === 'charge',
+      pendingAction: null,
     };
 
     // Korte grace-buffer (2 min) zodat een paar seconden Modbus-reconnect het scherm niet laat flikkeren.
@@ -289,15 +308,43 @@ export async function GET() {
       efficiencyPercent: rawBattery.efficiencyPercent ?? prev?.efficiencyPercent ?? null,
       bufferChargingActive:
         rawBattery.socPercent !== null ? rawBattery.bufferChargingActive : (prev?.bufferChargingActive ?? false),
+      pendingAction: null,
     };
     if (rawBattery.socPercent !== null && rawBattery.powerW !== null) {
       lastBatteryCache = { seenAt: now.getTime(), data: battery };
     }
 
+    // Check of de 1-minuut relock- of 20s unlock-timer van `energie_piek_ontgrendeling` nu loopt.
+    const gridPowerW = value('gridPower');
+    const peakUnlockEnabled = automations.find((a) => a.key === 'peakUnlock')?.enabled === true;
+    const monthNum = Number(brusselsClock(now).day.slice(5, 7));
+    const isWinterOrCloudy =
+      [11, 12, 1, 2].includes(monthNum) || (solar !== null && solar.todayTotalKWh < 3.5);
+
+    let pendingKind: 'relock' | 'unlock' | null = null;
+    if (peakUnlockEnabled && !battery.bufferChargingActive && gridPowerW !== null && battery.socPercent !== null) {
+      if (
+        battery.maxDischargeW !== null &&
+        battery.maxDischargeW > 0 &&
+        gridPowerW < RELOCK_BELOW_W &&
+        battery.socPercent < 42 &&
+        isWinterOrCloudy
+      ) {
+        pendingKind = 'relock';
+      } else if (battery.maxDischargeW === 0 && gridPowerW > UNLOCK_ABOVE_W && battery.socPercent > 14) {
+        pendingKind = 'unlock';
+      }
+    }
+
+    if (pendingKind) {
+      const pendingAction = await getPendingBatteryAction(now, pendingKind).catch(() => null);
+      battery.pendingAction = pendingAction;
+    }
+
     const snapshot: EnergySnapshot = {
       updatedAt: now.toISOString(),
       grid: {
-        powerW: value('gridPower'),
+        powerW: gridPowerW,
         averageDemandW: value('gridAverageDemand'),
         peakMonthW,
         peakMonthAt,

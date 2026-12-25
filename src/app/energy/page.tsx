@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { EnergyFlowDiagram } from '@/components/energy/EnergyFlowDiagram';
+import { BatteryCountdownBanner } from '@/components/energy/BatteryCountdownBanner';
 import { useEnergy } from '@/lib/hooks/useEnergy';
 import {
   computeApplianceAdvice,
@@ -272,6 +273,8 @@ export default function EnergyPage() {
                   </p>
                 )}
               </Card>
+
+              <BatteryCountdownBanner action={data.battery.pendingAction} onComplete={() => void refetch()} />
             </section>
 
             {costs && (
@@ -397,7 +400,7 @@ export default function EnergyPage() {
                   })}
                 </div>
                 <p className="text-xs text-gray-500">
-                  Op <strong>Piek-reserve (0 W)</strong> pauzeert het ontladen zodat je huidige batterijlading bewaard blijft (zonne-overschot laadt wél nog gewoon bij). Bij &gt; 1,5 kW netafname opent de automatisering direct terug naar <strong>800 W</strong> en vergrendelt na 1 minuut rustig verbruik weer terug.
+                  Op <strong>Piek-reserve (0 W)</strong> pauzeert het ontladen zodat je huidige batterijlading bewaard blijft (zonne-overschot laadt wél nog gewoon bij). Bij &gt; 2,5 kW netafname opent de automatisering na 20s naar <strong>800 W</strong> en vergrendelt na 30s onder 1,2 kW weer terug.
                 </p>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">

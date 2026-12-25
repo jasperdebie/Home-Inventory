@@ -1,4 +1,5 @@
 import { EnergyFlowDiagram } from '@/components/energy/EnergyFlowDiagram';
+import { BatteryCountdownBanner } from '@/components/energy/BatteryCountdownBanner';
 import {
   computeApplianceAdvice,
   computeCostSummary,
@@ -288,6 +289,7 @@ export function EnergyScreen({
       <div className="space-y-4 landscape:col-span-7">
         <EnergyFlowDiagram data={data} dark={dark} variant="tv" />
         <BatteryBarCard battery={battery} t={t} />
+        <BatteryCountdownBanner action={battery.pendingAction} dark={dark} />
       </div>
 
       {/* Rechterkolom: Kosten & Zelfconsumptie, Kwartierpiek-bewaker en Zonnevoorspelling */}

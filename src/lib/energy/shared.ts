@@ -91,6 +91,18 @@ export const DISCHARGE_PRESETS = [
 export const MAX_DISCHARGE_MIN_W = 0;
 export const MAX_DISCHARGE_MAX_W = 800;
 
+// Drempels en wachttijden identiek aan de HA-automatisering `energie_piek_ontgrendeling`.
+export const RELOCK_BELOW_W = 1200;
+export const RELOCK_DELAY_SEC = 30;
+export const UNLOCK_ABOVE_W = 2500;
+export const UNLOCK_DELAY_SEC = 20;
+
+export type BatteryPendingAction = {
+  kind: 'relock' | 'unlock';
+  targetAt: string;
+  totalSeconds: number;
+};
+
 export const ENERGY_AUTOMATIONS = [
   {
     key: 'peakBufferCharge',
@@ -104,7 +116,7 @@ export const ENERGY_AUTOMATIONS = [
     entityId: 'automation.energie_automatische_piek_ontgrendeling_marstek',
     icon: '🔋',
     label: 'Automatische piek-ontgrendeling (Modbus)',
-    description: 'Houdt op grijze dagen de laatste ~35% vast (0 W), opent naar 800 W bij > 1,5 kW netafname en vergrendelt na 1 min rustig verbruik weer terug.',
+    description: 'Houdt op grijze dagen de laatste ~35% vast (0 W), opent na 20s naar 800 W bij > 2,5 kW netafname en vergrendelt na 30s onder 1,2 kW weer terug.',
   },
   {
     key: 'peakAlert',
@@ -180,6 +192,7 @@ export type EnergySnapshot = {
     operatingMode: string | null;
     efficiencyPercent: number | null;
     bufferChargingActive: boolean;
+    pendingAction: BatteryPendingAction | null;
   };
   pv: {
     powerW: number | null;
@@ -348,6 +361,58 @@ export function formatPeakTimestamp(localIso: string | null): string | null {
   const date = new Date(Number(y), Number(m) - 1, Number(d));
   const dayLabel = date.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' });
   return `${dayLabel} ${hh}:${mi}`;
+}
+
+/**
+ * Bepaalt op basis van de recente P1-geschiedenis (laatste ~2 min) wanneer de HA-drempel
+ * (< 600 W voor relock of > 1500 W voor unlock) werd overschreden, en wanneer de timer afloopt.
+ */
+export function computePendingBatteryAction(
+  series: { state: string; last_changed?: string; lu?: number }[],
+  kind: 'relock' | 'unlock',
+  nowMs: number,
+): BatteryPendingAction | null {
+  const delaySec = kind === 'relock' ? RELOCK_DELAY_SEC : UNLOCK_DELAY_SEC;
+  const matches = (w: number) => (kind === 'relock' ? w < RELOCK_BELOW_W : w > UNLOCK_ABOVE_W);
+
+  const points: { watts: number; tsMs: number }[] = [];
+  for (const item of series) {
+    const w = Number(item.state);
+    if (!Number.isFinite(w)) continue;
+    const tsMs =
+      typeof item.lu === 'number'
+        ? item.lu * 1000
+        : item.last_changed
+          ? Date.parse(item.last_changed)
+          : NaN;
+    if (Number.isFinite(tsMs)) points.push({ watts: w, tsMs });
+  }
+  if (points.length === 0) return null;
+  if (!matches(points[points.length - 1].watts)) return null;
+
+  // Loop terug om de laatste echte overgang naar de matching-toestand te vinden.
+  let enteredAtMs: number | null = null;
+  let sawOpposite = false;
+  for (let i = points.length - 1; i >= 0; i--) {
+    if (matches(points[i].watts)) {
+      enteredAtMs = points[i].tsMs;
+    } else {
+      sawOpposite = true;
+      break;
+    }
+  }
+  // Alleen tonen als de waarde daadwerkelijk recent over de drempel ging (HA triggert alleen bij overgang).
+  if (!sawOpposite || enteredAtMs === null) return null;
+
+  const targetMs = enteredAtMs + delaySec * 1000;
+  // Verberg zodra de timer ruim verlopen is (HA heeft dan al geschakeld of voorwaarden klopten niet).
+  if (nowMs > targetMs + 6000) return null;
+
+  return {
+    kind,
+    targetAt: new Date(targetMs).toISOString(),
+    totalSeconds: delaySec,
+  };
 }
 
 /**
@@ -670,7 +735,7 @@ export function computeDayStrategy(
   if (solar.todayTotalKWh < 1.5) {
     tips.push(
       reserveActive
-        ? 'Piek-reserve (0 W ontladen) staat actief — bij > 1,5 kW netafname opent Modbus automatisch naar 800 W om je piek te drukken.'
+        ? 'Piek-reserve (0 W ontladen) staat actief — bij > 2,5 kW netafname opent Modbus automatisch naar 800 W om je piek te drukken.'
         : 'Houd op grijze dagen je batterijreserve vast (Piek-reserve 0 W) zodat ze klaarstaat voor kook- of waspieken i.p.v. op sluimerverbruik leeg te lopen.',
     );
     tips.push(

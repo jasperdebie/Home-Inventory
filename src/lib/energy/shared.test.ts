@@ -6,6 +6,7 @@ import {
   computeCostSummary,
   computeDayStrategy,
   computeHousePower,
+  computePendingBatteryAction,
   computeQuarterPeak,
   computeSelfConsumption,
   describeHouseSources,
@@ -134,6 +135,7 @@ describe('computeApplianceAdvice', () => {
       operatingMode: 'Auto',
       efficiencyPercent: 76.2,
       bufferChargingActive: false,
+      pendingAction: null,
     },
     pv: {
       powerW: 200,
@@ -227,6 +229,7 @@ describe('computeCostSummary & computeDayStrategy', () => {
       operatingMode: 'Auto',
       efficiencyPercent: 76.2,
       bufferChargingActive: false,
+      pendingAction: null,
     },
     pv: { powerW: 50, todayKWh: 2.5 },
     solar: {
@@ -269,5 +272,43 @@ describe('computeCostSummary & computeDayStrategy', () => {
     assert.ok(sunny);
     assert.equal(sunny.kind, 'sunny');
     assert.equal(sunny.recommendedMaxDischargeW, 800);
+  });
+});
+
+describe('computePendingBatteryAction', () => {
+  it('computes remaining 30s relock countdown after dropping below 1200 W', () => {
+    const t0 = Date.parse('2026-12-25T17:30:00.000Z');
+    const series = [
+      { state: '1800.0', last_changed: new Date(t0 - 45_000).toISOString() },
+      { state: '1100.0', last_changed: new Date(t0 - 12_000).toISOString() },
+      { state: '950.0', last_changed: new Date(t0 - 5_000).toISOString() },
+    ];
+    const pending = computePendingBatteryAction(series, 'relock', t0);
+    assert.ok(pending);
+    assert.equal(pending.kind, 'relock');
+    assert.equal(pending.totalSeconds, 30);
+    assert.equal(pending.targetAt, new Date(t0 + 18_000).toISOString());
+  });
+
+  it('returns null when power was already below 1200 W without a recent crossing', () => {
+    const t0 = Date.parse('2026-12-25T17:30:00.000Z');
+    const series = [
+      { state: '450.0', last_changed: new Date(t0 - 120_000).toISOString() },
+      { state: '420.0', last_changed: new Date(t0 - 10_000).toISOString() },
+    ];
+    assert.equal(computePendingBatteryAction(series, 'relock', t0), null);
+  });
+
+  it('computes 20s unlock countdown after exceeding 2500 W', () => {
+    const t0 = Date.parse('2026-12-25T17:30:00.000Z');
+    const series = [
+      { state: '1200.0', last_changed: new Date(t0 - 30_000).toISOString() },
+      { state: '2850.0', last_changed: new Date(t0 - 8_000).toISOString() },
+    ];
+    const pending = computePendingBatteryAction(series, 'unlock', t0);
+    assert.ok(pending);
+    assert.equal(pending.kind, 'unlock');
+    assert.equal(pending.totalSeconds, 20);
+    assert.equal(pending.targetAt, new Date(t0 + 12_000).toISOString());
   });
 });

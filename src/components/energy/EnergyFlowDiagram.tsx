@@ -43,6 +43,14 @@ export function EnergyFlowDiagram({ data, dark = false, variant = 'app' }: Energ
   const batCharging = battery.powerW !== null && batWatts < -IDLE_THRESHOLD_W;
   const batDischarging = battery.powerW !== null && batWatts > IDLE_THRESHOLD_W;
 
+  const showCar = data.car !== null || data.carChargingHome;
+  const carChargingAtHome =
+    data.carChargingHome || (data.car?.charging === true && data.car.chargeType === 'charge_type_ac' && gridWatts > 1200);
+  const carWatts =
+    data.car?.charging && data.car.chargePowerKw !== null && data.car.chargePowerKw > 0.1
+      ? Math.round(data.car.chargePowerKw * 1000)
+      : 1600;
+
   const soc = battery.socPercent !== null ? Math.min(100, Math.max(0, battery.socPercent)) : 0;
   const socFillColor = soc <= 15 ? '#ef4444' : soc <= 40 ? '#f59e0b' : '#10b981';
 
@@ -81,6 +89,7 @@ export function EnergyFlowDiagram({ data, dark = false, variant = 'app' }: Energ
   const gridLineColor = gridExporting ? '#10b981' : gridImporting ? '#0ea5e9' : idleStroke;
   const batLineColor = batCharging ? '#10b981' : batDischarging ? '#8b5cf6' : idleStroke;
   const pvLineColor = pvActive ? '#f59e0b' : idleStroke;
+  const carLineColor = carChargingAtHome ? '#0ea5e9' : idleStroke;
 
   const gridLabelShort = gridExporting ? 'teruglevering' : gridImporting ? 'afname' : grid.powerW === null ? 'onbekend' : 'in balans';
   const batLabelShort = batCharging
@@ -123,10 +132,10 @@ export function EnergyFlowDiagram({ data, dark = false, variant = 'app' }: Energ
       {/* Centrale isometrische SVG met geanimeerde energiestromen */}
       <div className="relative -my-2 select-none">
         <svg
-          viewBox="0 0 560 285"
+          viewBox={showCar ? '0 0 560 332' : '0 0 560 285'}
           className="mx-auto w-full max-w-[540px]"
           role="img"
-          aria-label={`Energiestroom: huis ${housePowerW ?? 0} W, zon ${pvWatts} W, net ${gridWatts} W, batterij ${Math.round(soc)}%`}
+          aria-label={`Energiestroom: huis ${housePowerW ?? 0} W, zon ${pvWatts} W, net ${gridWatts} W, batterij ${Math.round(soc)}%${showCar ? `, auto ${carChargingAtHome ? 'aan het laden' : 'geparkeerd'}` : ''}`}
         >
           <defs>
             <radialGradient id="sunGlow" cx="50%" cy="50%" r="50%">
@@ -227,6 +236,40 @@ export function EnergyFlowDiagram({ data, dark = false, variant = 'app' }: Energ
               <circle r="4" fill="#ddd6fe" filter="url(#softGlow)">
                 <animateMotion dur={flowDuration(batWatts)} begin="-0.85s" repeatCount="indefinite" path="M 432 212 Q 392 214 342 188" />
               </circle>
+            </>
+          )}
+
+          {/* 4. Huis -> Auto / laadpaal (onder midden) */}
+          {showCar && (
+            <>
+              <path
+                d="M 276 226 Q 268 250 280 270"
+                fill="none"
+                stroke={carLineColor}
+                strokeWidth={carChargingAtHome ? 3.5 : 2}
+                strokeLinecap="round"
+                strokeDasharray={carChargingAtHome ? 'none' : '4 5'}
+                opacity={carChargingAtHome ? 0.95 : 0.45}
+              />
+              {carChargingAtHome && (
+                <>
+                  <circle r="5" fill="#38bdf8" filter="url(#softGlow)">
+                    <animateMotion
+                      dur={flowDuration(carWatts)}
+                      repeatCount="indefinite"
+                      path="M 276 226 Q 268 250 280 270"
+                    />
+                  </circle>
+                  <circle r="4" fill="#bae6fd" filter="url(#softGlow)">
+                    <animateMotion
+                      dur={flowDuration(carWatts)}
+                      begin="-0.8s"
+                      repeatCount="indefinite"
+                      path="M 276 226 Q 268 250 280 270"
+                    />
+                  </circle>
+                </>
+              )}
             </>
           )}
 
@@ -364,6 +407,121 @@ export function EnergyFlowDiagram({ data, dark = false, variant = 'app' }: Energ
               fill={batCharging ? '#10b981' : batDischarging ? '#8b5cf6' : battery.maxDischargeW === 0 ? '#f59e0b' : '#94a3b8'}
             />
           </g>
+
+          {/* === LAADPAAL & ISOMETRISCHE VW ID.7 TOURER (oprit voor het huis) === */}
+          {showCar && (
+            <>
+              {/* Compacte wallbox op de voorhoek van het huis */}
+              <g transform="translate(263, 206)">
+                <rect
+                  x="0"
+                  y="0"
+                  width="9"
+                  height="13"
+                  rx="2"
+                  fill={dark ? '#262626' : '#ffffff'}
+                  stroke={carChargingAtHome ? '#0ea5e9' : houseStroke}
+                  strokeWidth="1.3"
+                />
+                <circle
+                  cx="4.5"
+                  cy="4.5"
+                  r="1.8"
+                  fill={carChargingAtHome ? '#38bdf8' : '#94a3b8'}
+                  filter={carChargingAtHome ? 'url(#softGlow)' : undefined}
+                />
+              </g>
+
+              {/* Isometrische VW ID.7 Tourer */}
+              <g transform="translate(226, 258)">
+                {/* Vloerschaduw + subtiele blauwe laadgloed */}
+                <ellipse
+                  cx="55"
+                  cy="53"
+                  rx="48"
+                  ry="12"
+                  fill={dark ? '#000000' : '#94a3b8'}
+                  opacity={dark ? 0.5 : 0.18}
+                />
+                {carChargingAtHome && (
+                  <ellipse cx="55" cy="51" rx="44" ry="10" fill="#38bdf8" opacity="0.22" filter="url(#softGlow)" />
+                )}
+
+                {/* Rechter zijkant carrosserie (lange Tourer-lijn) */}
+                <path
+                  d="M 34 45 L 98 20 Q 102 22 101 29 L 97 34 L 35 58 Z"
+                  fill={dark ? '#262626' : '#e2e8f0'}
+                  stroke={carChargingAtHome ? '#0ea5e9' : houseStroke}
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+                {/* Voorbumper & neus */}
+                <path
+                  d="M 11 36 L 34 45 L 35 58 L 12 48 Q 9 43 11 36 Z"
+                  fill={dark ? '#334155' : '#cbd5e1'}
+                  stroke={carChargingAtHome ? '#0ea5e9' : houseStroke}
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+                {/* Motorkap */}
+                <path
+                  d="M 11 36 L 34 45 L 54 36 L 31 27 Z"
+                  fill={dark ? '#404040' : '#f8fafc'}
+                  stroke={carChargingAtHome ? '#0ea5e9' : houseStroke}
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+                {/* Voorruit */}
+                <path
+                  d="M 31 27 L 54 36 L 64 22 L 44 15 Z"
+                  fill={dark ? '#0f172a' : '#1e293b'}
+                  stroke={houseStroke}
+                  strokeWidth="1.2"
+                  strokeLinejoin="round"
+                />
+                {/* Lang Tourer-dak */}
+                <path
+                  d="M 44 15 L 64 22 L 93 11 L 74 5 Z"
+                  fill={dark ? '#404040' : '#f8fafc'}
+                  stroke={carChargingAtHome ? '#0ea5e9' : houseStroke}
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+                {/* Zijruiten (doorlopende Tourer-raamlijn) */}
+                <path
+                  d="M 54 36 L 64 22 L 93 11 L 98 20 Z"
+                  fill={dark ? '#0f172a' : '#334155'}
+                  stroke={houseStroke}
+                  strokeWidth="1.2"
+                  strokeLinejoin="round"
+                />
+                {/* B- en C-stijlen */}
+                <line x1="74" y1="18" x2="73" y2="29" stroke={dark ? '#525252' : '#94a3b8'} strokeWidth="1.2" />
+                <line x1="87" y1="13" x2="88" y2="23" stroke={dark ? '#525252' : '#94a3b8'} strokeWidth="1.2" />
+
+                {/* VW ID LED-lichtstrip vooraan + achterlicht */}
+                <line
+                  x1="13"
+                  y1="40"
+                  x2="32"
+                  y2="48"
+                  stroke={carChargingAtHome ? '#38bdf8' : dark ? '#e2e8f0' : '#64748b'}
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  filter={carChargingAtHome ? 'url(#softGlow)' : undefined}
+                />
+                <line x1="97" y1="22" x2="100" y2="26" stroke="#ef4444" strokeWidth="2.2" strokeLinecap="round" />
+
+                {/* Wielen (isometrisch) */}
+                <g>
+                  <ellipse cx="47" cy="52" rx="6.5" ry="7.8" fill="#0f172a" stroke={dark ? '#525252' : '#475569'} strokeWidth="1.2" />
+                  <ellipse cx="47.5" cy="52" rx="2.8" ry="3.4" fill={dark ? '#737373' : '#cbd5e1'} />
+                  <ellipse cx="86" cy="37" rx="6" ry="7.2" fill="#0f172a" stroke={dark ? '#525252' : '#475569'} strokeWidth="1.2" />
+                  <ellipse cx="86.5" cy="37" rx="2.6" ry="3.1" fill={dark ? '#737373' : '#cbd5e1'} />
+                </g>
+              </g>
+            </>
+          )}
         </svg>
       </div>
 

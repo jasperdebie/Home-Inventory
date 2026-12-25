@@ -31,7 +31,7 @@ export function HouseholdSection({
 
   return (
     <div>
-      <label htmlFor="household-select" className="mb-1 block text-sm font-medium text-gray-700">
+      <label htmlFor="household-select" className="sr-only">
         Huishouden
       </label>
       <div className="flex gap-2">

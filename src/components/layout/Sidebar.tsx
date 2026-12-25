@@ -17,8 +17,12 @@ export function Sidebar() {
 
   return (
     <aside className="hidden md:flex md:flex-col md:w-56 lg:w-64 bg-white border-r border-gray-200 h-screen sticky top-0">
-      <div className="p-4 border-b border-gray-200">
-        <h1 className="text-lg font-bold text-gray-900">{APP_NAME}</h1>
+      <div className="flex items-center gap-3 p-4 border-b border-gray-200">
+        <Link href="/" aria-label="Terug" className="text-xl text-gray-400 hover:text-gray-600">
+          ←
+        </Link>
+        <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-blue-100 text-lg">🏠</span>
+        <h1 className="text-lg font-bold text-blue-900">{APP_NAME}</h1>
       </div>
       <nav className="flex-1 p-3 space-y-1">
         {NAV_ITEMS.map((item) => {

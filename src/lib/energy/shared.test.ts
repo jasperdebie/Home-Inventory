@@ -10,7 +10,9 @@ import {
   computeSelfConsumption,
   describeHouseSources,
   formatEuro,
+  formatPeakTimestamp,
   formatSafePower,
+  parseHomeWizardPeakTimestamp,
   type EnergySnapshot,
 } from './shared.ts';
 
@@ -73,6 +75,14 @@ describe('computeQuarterPeak', () => {
     assert.equal(formatSafePower(Infinity), '> 12 kW');
     assert.equal(formatSafePower(3200), '3,20 kW');
   });
+
+  it('parses and formats HomeWizard monthly peak timestamps', () => {
+    const iso = parseHomeWizardPeakTimestamp(261216224500);
+    assert.equal(iso, '2026-12-16T22:45:00');
+    assert.equal(parseHomeWizardPeakTimestamp('invalid'), null);
+    const label = formatPeakTimestamp(iso);
+    assert.ok(label && label.includes('16') && label.includes('22:45'));
+  });
 });
 
 describe('buildSolarForecast', () => {
@@ -107,6 +117,7 @@ describe('computeApplianceAdvice', () => {
       powerW: 200,
       averageDemandW: 100,
       peakMonthW: 3964,
+      peakMonthAt: '2026-12-16T22:45:00',
       tariff: 1,
       importTodayKWh: 3,
       exportTodayKWh: 0,
@@ -199,6 +210,7 @@ describe('computeCostSummary & computeDayStrategy', () => {
       powerW: 500,
       averageDemandW: 300,
       peakMonthW: 3964,
+      peakMonthAt: '2026-12-16T22:45:00',
       tariff: 1,
       importTodayKWh: 10,
       exportTodayKWh: 0.5,

@@ -4,6 +4,7 @@ import {
   DAILY_COUNTERS,
   ENERGY_AUTOMATIONS,
   ENERGY_ENTITIES,
+  parseHomeWizardPeakTimestamp,
   SOLAR_CONFIG,
   type AutomationStatus,
   type EnergyEntityKey,
@@ -18,15 +19,21 @@ const TIMEOUT_MS = 8000;
 // Zoekvenster na middernacht om een geldige beginstand te vinden (bv. als een sensor net 'unavailable' was).
 const DAY_START_WINDOW_MS = 60 * 60 * 1000;
 const SOLAR_CACHE_TTL_MS = 30 * 60 * 1000;
+const PEAK_TS_CACHE_TTL_MS = 5 * 60 * 1000;
+const BATTERY_GRACE_MS = 2 * 60 * 1000;
+const DEFAULT_P1_URL = 'http://192.168.1.59';
 
 type HaState = { entity_id: string; state: string; attributes?: { last_triggered?: string | null } };
 type HaConfig = { latitude?: number; longitude?: number };
 type OpenMeteoResponse = { hourly?: { time?: string[]; global_tilted_irradiance?: (number | null)[] } };
+type P1DataResponse = { montly_power_peak_timestamp?: number | string | null };
 type DailyKey = (typeof DAILY_COUNTERS)[number];
 
 let dayStartCache: { day: string; values: Record<DailyKey, number | null> } | null = null;
 let locationCache: { lat: number; lon: number } | null = null;
 let solarRawCache: { fetchedAt: number; times: string[]; gti: (number | null)[] } | null = null;
+let peakTsCache: { fetchedAt: number; peakW: number | null; peakAt: string | null } | null = null;
+let lastBatteryCache: { seenAt: number; data: EnergySnapshot['battery'] } | null = null;
 
 function haConfig() {
   const url = process.env.HA_URL?.replace(/\/+$/, '');
@@ -180,6 +187,27 @@ function diff(current: number | null, start: number | null): number | null {
   return Math.max(0, current - start);
 }
 
+async function getPeakMonthTimestamp(now: Date, peakMonthW: number | null): Promise<string | null> {
+  if (
+    peakTsCache &&
+    peakTsCache.peakW === peakMonthW &&
+    now.getTime() - peakTsCache.fetchedAt < PEAK_TS_CACHE_TTL_MS
+  ) {
+    return peakTsCache.peakAt;
+  }
+
+  const p1Url = (process.env.P1_METER_URL || DEFAULT_P1_URL).replace(/\/+$/, '');
+  const res = await fetch(`${p1Url}/api/v1/data`, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!res.ok) return peakTsCache?.peakAt ?? null;
+  const body = (await res.json()) as P1DataResponse;
+  const peakAt = parseHomeWizardPeakTimestamp(body.montly_power_peak_timestamp);
+  peakTsCache = { fetchedAt: now.getTime(), peakW: peakMonthW, peakAt };
+  return peakAt;
+}
+
 export async function GET() {
   if (!haConfig()) {
     return NextResponse.json({ error: 'HA_URL en/of HA_TOKEN zijn niet ingesteld' }, { status: 503 });
@@ -230,29 +258,55 @@ export async function GET() {
           ? 'Auto'
           : rawState('batteryMode');
 
+    const peakMonthW = value('gridPeakMonth');
+    const peakMonthAt = await getPeakMonthTimestamp(now, peakMonthW).catch(() => peakTsCache?.peakAt ?? null);
+
+    const rawBattery: EnergySnapshot['battery'] = {
+      socPercent: value('batterySoc'),
+      powerW: value('batteryNetPower'),
+      remainingKWh: value('batteryRemainingKWh'),
+      capacityKWh: value('batteryCapacityKWh'),
+      chargedTodayKWh: value('batteryChargedDaily'),
+      dischargedTodayKWh: value('batteryDischargedDaily'),
+      maxDischargeW: value('batteryMaxDischargePower'),
+      operatingMode: modeLabel,
+      efficiencyPercent: value('batteryEfficiency'),
+      bufferChargingActive: modbusControlOn && forceMode === 'charge',
+    };
+
+    // Korte grace-buffer (2 min) zodat een paar seconden Modbus-reconnect het scherm niet laat flikkeren.
+    const graceValid = lastBatteryCache !== null && now.getTime() - lastBatteryCache.seenAt < BATTERY_GRACE_MS;
+    const prev = graceValid ? lastBatteryCache!.data : null;
+    const battery: EnergySnapshot['battery'] = {
+      socPercent: rawBattery.socPercent ?? prev?.socPercent ?? null,
+      powerW: rawBattery.powerW ?? prev?.powerW ?? null,
+      remainingKWh: rawBattery.remainingKWh ?? prev?.remainingKWh ?? null,
+      capacityKWh: rawBattery.capacityKWh ?? prev?.capacityKWh ?? null,
+      chargedTodayKWh: rawBattery.chargedTodayKWh ?? prev?.chargedTodayKWh ?? null,
+      dischargedTodayKWh: rawBattery.dischargedTodayKWh ?? prev?.dischargedTodayKWh ?? null,
+      maxDischargeW: rawBattery.maxDischargeW ?? prev?.maxDischargeW ?? null,
+      operatingMode: rawBattery.operatingMode ?? prev?.operatingMode ?? null,
+      efficiencyPercent: rawBattery.efficiencyPercent ?? prev?.efficiencyPercent ?? null,
+      bufferChargingActive:
+        rawBattery.socPercent !== null ? rawBattery.bufferChargingActive : (prev?.bufferChargingActive ?? false),
+    };
+    if (rawBattery.socPercent !== null && rawBattery.powerW !== null) {
+      lastBatteryCache = { seenAt: now.getTime(), data: battery };
+    }
+
     const snapshot: EnergySnapshot = {
       updatedAt: now.toISOString(),
       grid: {
         powerW: value('gridPower'),
         averageDemandW: value('gridAverageDemand'),
-        peakMonthW: value('gridPeakMonth'),
+        peakMonthW,
+        peakMonthAt,
         tariff: value('gridTariff'),
         importTodayKWh: today('gridImport'),
         exportTodayKWh: today('gridExport'),
       },
       gas: { todayM3: today('gas') },
-      battery: {
-        socPercent: value('batterySoc'),
-        powerW: value('batteryNetPower'),
-        remainingKWh: value('batteryRemainingKWh'),
-        capacityKWh: value('batteryCapacityKWh'),
-        chargedTodayKWh: value('batteryChargedDaily'),
-        dischargedTodayKWh: value('batteryDischargedDaily'),
-        maxDischargeW: value('batteryMaxDischargePower'),
-        operatingMode: modeLabel,
-        efficiencyPercent: value('batteryEfficiency'),
-        bufferChargingActive: modbusControlOn && forceMode === 'charge',
-      },
+      battery,
       pv: {
         powerW: value('pvPower'),
         todayKWh: pvDailyKWh,

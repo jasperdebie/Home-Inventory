@@ -161,6 +161,7 @@ export type EnergySnapshot = {
     powerW: number | null;
     averageDemandW: number | null;
     peakMonthW: number | null;
+    peakMonthAt: string | null;
     tariff: number | null;
     importTodayKWh: number | null;
     exportTodayKWh: number | null;
@@ -316,6 +317,37 @@ export function computeQuarterPeak(
 export function formatSafePower(watts: number): string {
   if (!Number.isFinite(watts) || watts > 12000) return '> 12 kW';
   return formatPower(watts);
+}
+
+/**
+ * Parset HomeWizard P1 `montly_power_peak_timestamp` (formaat YYMMDDHHMMSS, bv. 261216224500)
+ * naar lokale ISO-datumtijd ("2026-12-16T22:45:00").
+ */
+export function parseHomeWizardPeakTimestamp(raw: number | string | null | undefined): string | null {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim();
+  if (!/^\d{12}$/.test(s)) return null;
+  const yy = Number(s.slice(0, 2));
+  const mm = Number(s.slice(2, 4));
+  const dd = Number(s.slice(4, 6));
+  const hh = Number(s.slice(6, 8));
+  const mi = Number(s.slice(8, 10));
+  const ss = Number(s.slice(10, 12));
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31 || hh > 23 || mi > 59 || ss > 59) return null;
+  return `20${String(yy).padStart(2, '0')}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}T${String(hh).padStart(2, '0')}:${String(mi).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+}
+
+/**
+ * Formatteert het maandpiek-tijdstip compact in nl-BE, bv. "16 dec 22:45".
+ */
+export function formatPeakTimestamp(localIso: string | null): string | null {
+  if (!localIso) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(localIso);
+  if (!match) return null;
+  const [, y, m, d, hh, mi] = match;
+  const date = new Date(Number(y), Number(m) - 1, Number(d));
+  const dayLabel = date.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' });
+  return `${dayLabel} ${hh}:${mi}`;
 }
 
 /**
@@ -552,6 +584,7 @@ export type EnergyCostSummary = {
   gasTodayEur: number | null;
   totalTodayEur: number | null;
   solarSavedTodayEur: number | null;
+  capacityMonthBaseEur: number;
   capacityMonthTotalEur: number | null;
   capacityMonthExtraEur: number | null;
   capacityPerKwMonthEur: number;
@@ -584,6 +617,7 @@ export function computeCostSummary(
   }
 
   const capacityPerKwMonthEur = tariffs.capacityPerKwYear / 12;
+  const capacityMonthBaseEur = (MIN_CAPACITY_PEAK_W / 1000) * capacityPerKwMonthEur;
   let capacityMonthTotalEur: number | null = null;
   let capacityMonthExtraEur: number | null = null;
   if (grid.peakMonthW !== null) {
@@ -598,6 +632,7 @@ export function computeCostSummary(
     gasTodayEur,
     totalTodayEur,
     solarSavedTodayEur,
+    capacityMonthBaseEur,
     capacityMonthTotalEur,
     capacityMonthExtraEur,
     capacityPerKwMonthEur,

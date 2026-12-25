@@ -7,6 +7,7 @@ import {
   describeBatteryPower,
   formatAmount,
   formatEuro,
+  formatPeakTimestamp,
   formatPower,
   formatSafePower,
   socBarColor,
@@ -180,17 +181,20 @@ function peakStatusMeta(status: PeakGuardStatus, t: EnergyTheme) {
 function PeakGuardCard({
   guard,
   peakMonthW,
+  peakMonthAt,
   extraMonthEur,
   t,
 }: {
   guard: QuarterPeakGuard;
   peakMonthW: number | null;
+  peakMonthAt: string | null;
   extraMonthEur: number | null;
   t: EnergyTheme;
 }) {
   const meta = peakStatusMeta(guard.status, t);
   const currentPct = Math.min(100, (guard.currentDemandW / guard.referencePeakW) * 100);
   const projectedPct = Math.min(100, (guard.projectedPeakW / guard.referencePeakW) * 100);
+  const peakAtLabel = formatPeakTimestamp(peakMonthAt);
 
   return (
     <div className={`rounded-2xl px-6 py-4 ${t.cardPlain} ${meta.border}`}>
@@ -233,10 +237,18 @@ function PeakGuardCard({
             {formatPower(guard.referencePeakW)}
           </div>
           {guard.usingMinimumFloor && peakMonthW !== null ? (
-            <div className={`text-xs ${t.subtle}`}>piek {formatPower(peakMonthW)}</div>
-          ) : extraMonthEur !== null && extraMonthEur > 0.05 ? (
-            <div className={`text-xs ${t.amber}`}>+{formatEuro(extraMonthEur)}/mnd</div>
-          ) : null}
+            <div className={`text-xs ${t.subtle}`}>
+              piek {formatPower(peakMonthW)}
+              {peakAtLabel ? ` · ${peakAtLabel}` : ''}
+            </div>
+          ) : (
+            <>
+              {peakAtLabel && <div className={`text-xs ${t.subtle}`}>{peakAtLabel}</div>}
+              {extraMonthEur !== null && extraMonthEur > 0.05 && (
+                <div className={`text-xs ${t.amber}`}>+{formatEuro(extraMonthEur)}/mnd</div>
+              )}
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -304,6 +316,7 @@ export function EnergyScreen({
           <PeakGuardCard
             guard={peakGuard}
             peakMonthW={grid.peakMonthW}
+            peakMonthAt={grid.peakMonthAt}
             extraMonthEur={costs.capacityMonthExtraEur}
             t={t}
           />

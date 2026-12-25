@@ -20,6 +20,7 @@ import {
   ENERGY_TARIFFS,
   formatAmount,
   formatEuro,
+  formatPeakTimestamp,
   formatPower,
   formatSafePower,
   formatTariff,
@@ -131,6 +132,7 @@ export default function EnergyPage() {
   const strategy = data ? computeDayStrategy(data) : null;
   const currentHour = measuredAt ? measuredAt.getHours() : -1;
   const selfConsumption = data ? computeSelfConsumption(data.pv.todayKWh, data.grid.exportTodayKWh) : null;
+  const peakAtLabel = data ? formatPeakTimestamp(data.grid.peakMonthAt) : null;
   const activeMaxDischargeW =
     data?.battery.maxDischargeW !== null && data?.battery.maxDischargeW !== undefined
       ? Math.round(data.battery.maxDischargeW)
@@ -308,14 +310,14 @@ export default function EnergyPage() {
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-gray-500">Maandpiek-kost</div>
+                      <div className="text-xs text-gray-500">Capaciteit (maand)</div>
                       <div className="mt-0.5 text-xl font-bold tabular-nums text-gray-900">
-                        {formatEuro(costs.capacityMonthTotalEur)}
+                        {costs.capacityMonthTotalEur !== null ? `${formatEuro(costs.capacityMonthTotalEur)}/mnd` : '–'}
                       </div>
                       <div className="text-xs text-amber-700">
                         {costs.capacityMonthExtraEur !== null && costs.capacityMonthExtraEur > 0.05
-                          ? `+${formatEuro(costs.capacityMonthExtraEur)} boven 2,5 kW`
-                          : 'op minimumforfait'}
+                          ? `basis ${formatEuro(costs.capacityMonthBaseEur)} + ${formatEuro(costs.capacityMonthExtraEur)} piek`
+                          : `minimumforfait (2,5 kW)`}
                       </div>
                     </div>
                   </div>
@@ -531,9 +533,14 @@ export default function EnergyPage() {
                       <div className="mt-0.5 text-xl font-bold tabular-nums text-gray-900">
                         {formatPower(peakGuard.referencePeakW)}
                       </div>
-                      {peakGuard.usingMinimumFloor && data.grid.peakMonthW !== null && (
-                        <div className="text-xs text-gray-400">huidige piek {formatPower(data.grid.peakMonthW)}</div>
-                      )}
+                      {peakGuard.usingMinimumFloor && data.grid.peakMonthW !== null ? (
+                        <div className="text-xs text-gray-400">
+                          piek {formatPower(data.grid.peakMonthW)}
+                          {peakAtLabel ? ` · ${peakAtLabel}` : ''}
+                        </div>
+                      ) : peakAtLabel ? (
+                        <div className="text-xs text-gray-400">behaald {peakAtLabel}</div>
+                      ) : null}
                     </div>
                   </div>
                 </Card>

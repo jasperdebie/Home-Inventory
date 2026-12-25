@@ -28,6 +28,12 @@ const APPS = [
     h: 'text-rose-900', p: 'text-rose-700',
   },
   {
+    href: '/invoices', icon: '🧾', title: 'Facturen',
+    text: 'Bewaar facturen en volg je garanties op.',
+    tile: 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 hover:border-indigo-300',
+    h: 'text-indigo-900', p: 'text-indigo-700',
+  },
+  {
     href: '/cookbook', icon: '🍳', title: 'Mijn kookboek',
     text: 'Beheer je persoonlijke receptenverzameling.',
     tile: 'border-orange-200 bg-orange-50 hover:bg-orange-100 hover:border-orange-300',

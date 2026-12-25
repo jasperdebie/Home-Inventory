@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { EnergyFlowDiagram } from '@/components/energy/EnergyFlowDiagram';
 import { BatteryCountdownBanner } from '@/components/energy/BatteryCountdownBanner';
+import { InfoButton } from '@/components/energy/InfoButton';
 import { useEnergy } from '@/lib/hooks/useEnergy';
 import {
   computeApplianceAdvice,
@@ -268,11 +269,17 @@ export default function EnergyPage() {
         ) : (
           <>
             <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">⚡ Live energiestroom</h2>
+                  <InfoButton infoKey="flow" />
+                </div>
+              </div>
               <EnergyFlowDiagram data={data} variant="app" />
 
               <Card className="p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-baseline gap-2.5">
+                  <div className="flex items-center gap-2">
                     <span className="text-xl">🔋</span>
                     <span className="text-lg font-bold tabular-nums text-gray-900">
                       {data.battery.socPercent === null ? '–' : `${Math.round(data.battery.socPercent)}%`}
@@ -285,6 +292,7 @@ export default function EnergyPage() {
                         {data.battery.operatingMode}
                       </span>
                     )}
+                    <InfoButton infoKey="homeBattery" />
                   </div>
                   {data.battery.remainingKWh !== null && (
                     <span className="text-xs text-gray-500">
@@ -324,6 +332,7 @@ export default function EnergyPage() {
                         <span className="text-sm font-semibold text-gray-900">
                           {data.car?.name ?? 'Auto aan het opladen (thuis)'}
                         </span>
+                        <InfoButton infoKey="car" />
                         {data.carChargingHome && (
                           <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-white">
                             Thuisladen actief
@@ -427,8 +436,11 @@ export default function EnergyPage() {
 
             {costs && (
               <section className="space-y-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">💰 Kosten &amp; besparing</h2>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">💰 Kosten &amp; besparing</h2>
+                    <InfoButton infoKey="costs" />
+                  </div>
                   <span className="text-xs text-gray-400">{ENERGY_TARIFFS.contractLabel}</span>
                 </div>
                 <Card className="space-y-4 p-5">
@@ -481,7 +493,10 @@ export default function EnergyPage() {
 
             {strategy && (
               <section className="space-y-2">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🧠 Slimme dagstrategie</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🧠 Slimme dagstrategie</h2>
+                  <InfoButton infoKey="strategy" />
+                </div>
                 <Card className="space-y-3 p-5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
@@ -504,8 +519,11 @@ export default function EnergyPage() {
             )}
 
             <section className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🎛️ Batterij-sturing (Modbus TCP)</h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🎛️ Batterij-sturing (Modbus TCP)</h2>
+                  <InfoButton infoKey="batteryControl" />
+                </div>
                 <span className="text-xs text-gray-400">
                   {activeMaxDischargeW !== null ? `Max. ontladen: ${formatPower(activeMaxDischargeW)}` : 'Stand laden…'}
                 </span>
@@ -577,8 +595,11 @@ export default function EnergyPage() {
             </section>
 
             <section className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🤖 Automatisaties (Home Assistant)</h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🤖 Automatisaties (Home Assistant)</h2>
+                  <InfoButton infoKey="automations" />
+                </div>
                 <span className="text-xs text-gray-400">
                   {data.automations.filter((a) => a.enabled).length} van {ENERGY_AUTOMATIONS.length} actief
                 </span>
@@ -627,7 +648,10 @@ export default function EnergyPage() {
             </section>
 
             <section className="space-y-2">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">📈 Kwartierpiek-bewaker</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">📈 Kwartierpiek-bewaker</h2>
+                <InfoButton infoKey="peakGuard" />
+              </div>
               {peakGuard ? (
                 <Card className={`p-5 ${PEAK_META[peakGuard.status].border}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -708,8 +732,11 @@ export default function EnergyPage() {
 
             {data.solar && advice && (
               <section className="space-y-2">
-                <div className="flex items-baseline justify-between">
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">☀️ Zonnevoorspelling</h2>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">☀️ Zonnevoorspelling</h2>
+                    <InfoButton infoKey="solarForecast" />
+                  </div>
                   <span className="text-xs text-gray-400">
                     {formatAmount(data.solar.kwp, 'kWp')} · {SOLAR_CONFIG.orientationLabel} · {SOLAR_CONFIG.tiltDeg}°
                   </span>
@@ -799,7 +826,10 @@ export default function EnergyPage() {
             )}
 
             <section className="space-y-2">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">📅 Vandaag</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">📅 Vandaag</h2>
+                <InfoButton infoKey="todayTotals" />
+              </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <MetricCard
                   label="Zon opgewekt"

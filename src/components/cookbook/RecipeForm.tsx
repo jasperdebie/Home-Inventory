@@ -384,17 +384,29 @@ export function RecipeForm({ open, onClose, onSubmit, initial, allRecipes = [] }
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState(false);
 
-  async function handleImport() {
+  function handleImport() {
     const url = importUrl.trim();
     if (!url) return;
+    return runImport({
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+  }
+
+  function handleImportPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const form = new FormData();
+    form.append('photo', file);
+    return runImport({ body: form });
+  }
+
+  async function runImport(init: { headers?: Record<string, string>; body: BodyInit }) {
     setImporting(true);
     setError('');
     try {
-      const res = await fetch('/api/recipes/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
-      });
+      const res = await fetch('/api/recipes/import', { method: 'POST', ...init });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Recept importeren mislukt');
 
@@ -621,7 +633,7 @@ export function RecipeForm({ open, onClose, onSubmit, initial, allRecipes = [] }
           {!initial && (
             <div className="rounded-2xl border border-dashed border-[var(--cb-line)] bg-[var(--cb-accent-soft)] p-3">
               <label className="block text-sm font-medium text-[var(--cb-ink)] mb-1.5">
-                🔗 Importeer via link
+                🔗 Importeer via link of foto
               </label>
               <div className="flex gap-2">
                 <input
@@ -647,8 +659,12 @@ export function RecipeForm({ open, onClose, onSubmit, initial, allRecipes = [] }
                   {importing ? 'Bezig…' : 'Ophalen'}
                 </button>
               </div>
+              <label className={`mt-2 flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border border-[var(--cb-line)] bg-white text-sm font-medium text-[var(--cb-ink)] ${importing ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
+                📷 Foto van recept uploaden
+                <input type="file" accept="image/*" onChange={handleImportPhoto} disabled={importing} className="hidden" />
+              </label>
               {importing && (
-                <p className="text-xs text-[var(--cb-muted)] mt-2">Recept wordt opgehaald, dit duurt een paar seconden…</p>
+                <p className="text-xs text-[var(--cb-muted)] mt-2">Recept wordt uitgelezen, dit duurt een paar seconden…</p>
               )}
               {imported && !importing && (
                 <p className="text-xs text-green-700 mt-2">

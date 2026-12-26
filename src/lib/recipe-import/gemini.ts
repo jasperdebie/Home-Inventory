@@ -32,8 +32,13 @@ const RESPONSE_SCHEMA = {
   required: ['title', 'category', 'servings', 'ingredients', 'steps'],
 };
 
-function buildPrompt(sourceKind: 'jsonld' | 'text', content: string): string {
-  return `Je zet een recept van een website om naar een vast formaat voor een Nederlandstalig kookboek.
+export interface ImageSource {
+  mimeType: string;
+  base64: string;
+}
+
+function buildPrompt(sourceKind: 'jsonld' | 'text' | 'image', content: string): string {
+  return `Je zet een recept ${sourceKind === 'image' ? 'van een foto (bv. een kookboekpagina, een uitgeprint of handgeschreven recept of een schermafdruk)' : 'van een website'} om naar een vast formaat voor een Nederlandstalig kookboek.
 
 Regels:
 - Schrijf alles in het Nederlands. Vertaal recepten in een andere taal, inclusief ingrediënten en stappen.
@@ -47,12 +52,18 @@ Regels:
 - tags: maximaal 5 korte trefwoorden in kleine letters (bv. "vegetarisch", "pasta", "snel").
 - notes: tips of opmerkingen uit de bron, anders null. storage: bewaaradvies, anders null.
 
-Bron (${sourceKind === 'jsonld' ? 'gestructureerde receptgegevens van de pagina' : 'tekst van de pagina'}):
-${content}`;
+${sourceKind === 'image'
+    ? 'Bron: de bijgevoegde foto. Lees alle tekst op de foto zorgvuldig uit.'
+    : `Bron (${sourceKind === 'jsonld' ? 'gestructureerde receptgegevens van de pagina' : 'tekst van de pagina'}):
+${content}`}`;
 }
 
 /** Laat Gemini de bron omzetten naar een receptvoorstel (ruwe JSON, nog te valideren). */
-export async function extractRecipeWithGemini(sourceKind: 'jsonld' | 'text', content: string): Promise<unknown> {
+export async function extractRecipeWithGemini(
+  sourceKind: 'jsonld' | 'text' | 'image',
+  content: string,
+  image?: ImageSource,
+): Promise<unknown> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new ImportError('GEMINI_API_KEY is niet ingesteld op de server', 500);
@@ -65,7 +76,10 @@ export async function extractRecipeWithGemini(sourceKind: 'jsonld' | 'text', con
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: buildPrompt(sourceKind, content) }] }],
+        contents: [{ role: 'user', parts: [
+          { text: buildPrompt(sourceKind, content) },
+          ...(image ? [{ inlineData: { mimeType: image.mimeType, data: image.base64 } }] : []),
+        ] }],
         generationConfig: {
           responseMimeType: 'application/json',
           responseSchema: RESPONSE_SCHEMA,

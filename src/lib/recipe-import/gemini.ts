@@ -1,7 +1,7 @@
 import { ImportError } from './fetch';
 import { INGREDIENT_UNITS, RECIPE_CATEGORIES } from './shared';
 
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'gemini-3.5-flash';
 
 const RESPONSE_SCHEMA = {
   type: 'OBJECT',

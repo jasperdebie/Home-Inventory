@@ -40,11 +40,11 @@ export function usePeople() {
   }, [refetch]);
 
   const createPerson = useCallback(
-    async (name: string, groupId: string | null): Promise<PersonRow | null> => {
+    async (name: string, groupId: string | null, householdId: string | null = null): Promise<PersonRow | null> => {
       const res = await fetch('/api/people', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, group_id: groupId }),
+        body: JSON.stringify({ name, group_id: groupId, household_id: householdId }),
       });
       if (!res.ok) return null;
       const person = await res.json();

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HouseholdFormDialog } from '@/components/people/HouseholdFormDialog';
 import {
-  formatAddress, hasAddress,
+  formatAddress, hasAddress, matchesName,
   type Household, type HouseholdInput, type PersonSummary,
 } from '@/lib/people/shared';
 
@@ -21,7 +21,14 @@ export function HouseholdsPanel({ households, people, onCreate, onUpdate, onDele
   const [target, setTarget] = useState<'new' | string | null>(null);
   const editing = target && target !== 'new' ? households.find((h) => h.id === target) ?? null : null;
 
+  const [search, setSearch] = useState('');
+
   const membersOf = (id: string) => people.filter((p) => p.household_id === id);
+
+  // Zoeken op naam van het huishouden, het adres of de naam van een bewoner.
+  const visible = households.filter((h) =>
+    matchesName([h.name, hasAddress(h) ? formatAddress(h) : '', ...membersOf(h.id).map((m) => m.name)].join(' '), search),
+  );
 
   return (
     <div className="space-y-3">
@@ -35,8 +42,36 @@ export function HouseholdsPanel({ households, people, onCreate, onUpdate, onDele
       </div>
 
       {households.length > 0 && (
+        <div className="relative">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">🔍</span>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Zoek op huishouden, adres of bewoner…"
+            aria-label="Zoek huishoudens"
+            className="w-full rounded-lg border border-gray-300 py-2 pl-10 pr-10 text-gray-900 focus:outline-none focus:ring-2 focus:ring-rose-500 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Zoekveld leegmaken"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-2 text-lg text-gray-400 hover:text-gray-600"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
+
+      {households.length > 0 && visible.length === 0 && (
+        <p className="py-6 text-center text-sm text-gray-500">Geen huishoudens gevonden.</p>
+      )}
+
+      {visible.length > 0 && (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {households.map((h) => {
+          {visible.map((h) => {
             const members = membersOf(h.id);
             return (
               <li key={h.id}>

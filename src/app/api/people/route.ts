@@ -77,7 +77,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   const body = await request.json();
-  const { name, group_id } = body;
+  const { name, group_id, household_id } = body;
 
   if (!name?.trim()) {
     return NextResponse.json({ error: 'Naam is verplicht' }, { status: 400 });
@@ -85,8 +85,8 @@ export async function POST(request: NextRequest) {
 
   try {
     const [row] = await sql`
-      INSERT INTO people (name, group_id)
-      VALUES (${name.trim()}, ${group_id || null})
+      INSERT INTO people (name, group_id, household_id)
+      VALUES (${name.trim()}, ${group_id || null}, ${household_id || null})
       RETURNING *
     `;
     return NextResponse.json(row);

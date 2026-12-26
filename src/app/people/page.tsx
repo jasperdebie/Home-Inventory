@@ -195,9 +195,10 @@ export default function PeoplePage() {
       <PersonFormDialog
         open={personDialog}
         groups={groups}
+        households={households}
         onClose={() => setPersonDialog(false)}
-        onSubmit={async (name, groupId) => {
-          await createPerson(name, groupId);
+        onSubmit={async (name, groupId, householdId) => {
+          await createPerson(name, groupId, householdId);
         }}
       />
     </div>

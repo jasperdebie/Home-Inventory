@@ -261,6 +261,7 @@ export default function EnergyPage() {
       } else {
         toast(start ? '🔌 Piekbuffer bijladen gestart (800 W tot 40%)' : '✓ Bijladen gestopt · terug in Auto-modus');
         await refetch();
+        setTimeout(() => void refetch(), 5000);
       }
     } catch {
       toast('Geen verbinding met de server', 'error');

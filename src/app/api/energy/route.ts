@@ -28,7 +28,7 @@ const DAY_START_WINDOW_MS = 60 * 60 * 1000;
 const SOLAR_CACHE_TTL_MS = 30 * 60 * 1000;
 const PEAK_TS_CACHE_TTL_MS = 5 * 60 * 1000;
 const BATTERY_GRACE_MS = 5 * 60 * 1000;
-const BATTERY_HISTORY_FALLBACK_TTL_MS = 45 * 1000;
+const BATTERY_HISTORY_FALLBACK_TTL_MS = 8 * 1000;
 const EV_TODAY_CACHE_TTL_MS = 60 * 1000;
 const DEFAULT_P1_URL = 'http://192.168.1.59';
 
@@ -247,7 +247,7 @@ async function getBatteryHistoryFallback(now: Date): Promise<Partial<EnergySnaps
     return batteryHistoryCache.data;
   }
 
-  const keys = [
+  const numericKeys = [
     'batterySoc',
     'batteryNetPower',
     'batteryRemainingKWh',
@@ -259,38 +259,54 @@ async function getBatteryHistoryFallback(now: Date): Promise<Partial<EnergySnaps
     'batteryMaxDischargePower',
     'batteryEfficiency',
   ] as const;
+  const stateKeys = ['batteryModbusControl', 'batteryForceMode', 'batteryMode'] as const;
 
   const start = new Date(now.getTime() - 30 * 60 * 1000);
-  const ids = keys.map((k) => ENERGY_ENTITIES[k]).join(',');
+  const ids = [...numericKeys, ...stateKeys].map((k) => ENERGY_ENTITIES[k]).join(',');
   const history = await haGet<HaState[][]>(
     `/api/history/period/${encodeURIComponent(start.toISOString())}` +
       `?filter_entity_id=${ids}&minimal_response&no_attributes`,
   );
 
-  const lastValidById = new Map<string, number>();
+  const lastValidNumById = new Map<string, number>();
+  const lastValidStrById = new Map<string, string>();
   for (const series of history) {
     const id = series[0]?.entity_id;
     if (!id) continue;
     for (let i = series.length - 1; i >= 0; i--) {
-      const n = toNumber(series[i].state);
-      if (n !== null) {
-        lastValidById.set(id, n);
-        break;
+      const st = series[i].state;
+      if (st && st !== 'unavailable' && st !== 'unknown') {
+        if (!lastValidStrById.has(id)) lastValidStrById.set(id, st);
+        const n = toNumber(st);
+        if (n !== null && !lastValidNumById.has(id)) lastValidNumById.set(id, n);
+        if (lastValidNumById.has(id) && lastValidStrById.has(id)) break;
       }
     }
   }
 
+  const histCtrlOn = lastValidStrById.get(ENERGY_ENTITIES.batteryModbusControl) === 'on';
+  const histForce = lastValidStrById.get(ENERGY_ENTITIES.batteryForceMode) ?? null;
+  const histModeRaw = lastValidStrById.get(ENERGY_ENTITIES.batteryMode) ?? null;
+  const histModeLabel =
+    histCtrlOn && histForce === 'charge'
+      ? 'Buffer laden'
+      : histModeRaw === 'anti_feed'
+        ? 'Auto'
+        : histModeRaw;
+
   const data: Partial<EnergySnapshot['battery']> = {
-    socPercent: lastValidById.get(ENERGY_ENTITIES.batterySoc) ?? null,
-    powerW: lastValidById.get(ENERGY_ENTITIES.batteryNetPower) ?? null,
-    remainingKWh: lastValidById.get(ENERGY_ENTITIES.batteryRemainingKWh) ?? null,
-    capacityKWh: lastValidById.get(ENERGY_ENTITIES.batteryCapacityKWh) ?? null,
-    chargedTodayKWh: lastValidById.get(ENERGY_ENTITIES.batteryChargedDaily) ?? null,
-    dischargedTodayKWh: lastValidById.get(ENERGY_ENTITIES.batteryDischargedDaily) ?? null,
-    totalChargedKWh: lastValidById.get(ENERGY_ENTITIES.batteryTotalChargedKWh) ?? null,
-    totalDischargedKWh: lastValidById.get(ENERGY_ENTITIES.batteryTotalDischargedKWh) ?? null,
-    maxDischargeW: lastValidById.get(ENERGY_ENTITIES.batteryMaxDischargePower) ?? null,
-    efficiencyPercent: lastValidById.get(ENERGY_ENTITIES.batteryEfficiency) ?? null,
+    socPercent: lastValidNumById.get(ENERGY_ENTITIES.batterySoc) ?? null,
+    powerW: lastValidNumById.get(ENERGY_ENTITIES.batteryNetPower) ?? null,
+    remainingKWh: lastValidNumById.get(ENERGY_ENTITIES.batteryRemainingKWh) ?? null,
+    capacityKWh: lastValidNumById.get(ENERGY_ENTITIES.batteryCapacityKWh) ?? null,
+    chargedTodayKWh: lastValidNumById.get(ENERGY_ENTITIES.batteryChargedDaily) ?? null,
+    dischargedTodayKWh: lastValidNumById.get(ENERGY_ENTITIES.batteryDischargedDaily) ?? null,
+    totalChargedKWh: lastValidNumById.get(ENERGY_ENTITIES.batteryTotalChargedKWh) ?? null,
+    totalDischargedKWh: lastValidNumById.get(ENERGY_ENTITIES.batteryTotalDischargedKWh) ?? null,
+    maxDischargeW: lastValidNumById.get(ENERGY_ENTITIES.batteryMaxDischargePower) ?? null,
+    efficiencyPercent: lastValidNumById.get(ENERGY_ENTITIES.batteryEfficiency) ?? null,
+    operatingMode: histModeLabel,
+    bufferChargingActive: histCtrlOn && histForce === 'charge',
   };
   batteryHistoryCache = { fetchedAt: now.getTime(), data };
   return data;
@@ -403,10 +419,12 @@ export async function GET() {
       totalDischargedKWh:
         rawBattery.totalDischargedKWh ?? prev?.totalDischargedKWh ?? histFallback.totalDischargedKWh ?? null,
       maxDischargeW: rawBattery.maxDischargeW ?? prev?.maxDischargeW ?? histFallback.maxDischargeW ?? null,
-      operatingMode: rawBattery.operatingMode ?? prev?.operatingMode ?? null,
+      operatingMode: rawBattery.operatingMode ?? prev?.operatingMode ?? histFallback.operatingMode ?? null,
       efficiencyPercent: rawBattery.efficiencyPercent ?? prev?.efficiencyPercent ?? histFallback.efficiencyPercent ?? null,
       bufferChargingActive:
-        rawBattery.socPercent !== null ? rawBattery.bufferChargingActive : (prev?.bufferChargingActive ?? false),
+        rawBattery.socPercent !== null
+          ? rawBattery.bufferChargingActive
+          : (prev?.bufferChargingActive ?? histFallback.bufferChargingActive ?? false),
       pendingAction: null,
     };
     if (rawBattery.socPercent !== null && rawBattery.powerW !== null) {

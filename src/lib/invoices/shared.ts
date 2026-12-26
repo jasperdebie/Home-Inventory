@@ -42,14 +42,19 @@ export const WARRANTY_STATUSES: { status: WarrantyStatus; label: string }[] = [
   { status: 'none', label: 'Geen garantie' },
 ];
 
+// Oudere facturen: bestanden op schijf. Nieuwe facturen: bestanden in Google Drive.
 const UPLOAD_URL_PATTERN = /^\/api\/uploads\/[0-9a-f-]{36}\.(webp|pdf)$/;
+export const DRIVE_URL_PREFIX = '/api/invoice-files/';
+export const DRIVE_FILE_PATTERN = /^([A-Za-z0-9_-]{10,100})\.(webp|pdf)$/;
 
 /** Soort bestand volgens de upload-URL, of null als het geen eigen upload is. */
 export function fileKindFromUrl(url: unknown): FileKind | null {
   if (typeof url !== 'string') return null;
-  const match = UPLOAD_URL_PATTERN.exec(url);
-  if (!match) return null;
-  return match[1] === 'pdf' ? 'pdf' : 'image';
+  const local = UPLOAD_URL_PATTERN.exec(url);
+  const drive = url.startsWith(DRIVE_URL_PREFIX) ? DRIVE_FILE_PATTERN.exec(url.slice(DRIVE_URL_PREFIX.length)) : null;
+  const ext = local ? local[1] : drive ? drive[2] : null;
+  if (!ext) return null;
+  return ext === 'pdf' ? 'pdf' : 'image';
 }
 
 /** Laatste dag van de garantie. Geen of 0 maanden = geen garantie (null). */

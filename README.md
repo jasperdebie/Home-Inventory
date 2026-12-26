@@ -40,6 +40,18 @@ De app heeft een persistente map waarin geüploade afbeeldingen (foto's van rece
 
 > Backups: de afbeeldingen zitten niet in de databank, enkel de verwijzingen ernaar. Het Coolify-volume wordt meegenomen in de volledige Proxmox-backup van de Coolify-VM.
 
+## Facturen in Google Drive
+
+Foto's en PDF's van facturen staan in een Google Drive-map; in de database staat enkel een verwijzing (`/api/invoice-files/<drive-id>.webp|pdf`). Oudere facturen met bestanden op schijf (`/api/uploads/...`) blijven werken.
+
+| Variabele | Waarde |
+|-----------|--------|
+| `GOOGLE_DRIVE_FOLDER_ID` | ID van de map (het laatste deel van de map-URL) |
+| `GOOGLE_DRIVE_CLIENT_ID` / `GOOGLE_DRIVE_CLIENT_SECRET` | OAuth-client (type "Web application") uit Google Cloud, met de Drive API aan en redirect-URI `http://localhost:53682/callback` |
+| `GOOGLE_DRIVE_REFRESH_TOKEN` | eenmalig op te halen met `node scripts/drive-auth.mjs <client-id> <client-secret>` |
+
+Zet ze in `.env.local` en in Coolify (runtime).
+
 ## Home Assistant (Energie-scherm op het TV-dashboard)
 
 Het vierde scherm van `/tv-dashboard` toont P1-meter (HomeWizard), gas en de Marstek-thuisbatterij. De server haalt de data op via `/api/energy`; het token komt nooit in de browser.

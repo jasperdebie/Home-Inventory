@@ -22,9 +22,8 @@ async function send(url: string, method: string, body?: unknown): Promise<string
 async function upload(file: File): Promise<{ file: InvoiceFile } | { error: string }> {
   const body = new FormData();
   body.append('file', file);
-  body.append('profile', 'document');
   try {
-    const res = await fetch('/api/uploads', { method: 'POST', body });
+    const res = await fetch('/api/invoice-files', { method: 'POST', body });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data || typeof data.url !== 'string') {
       return { error: data && typeof data.error === 'string' ? data.error : `Uploaden van ${file.name} mislukt` };

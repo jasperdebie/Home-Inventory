@@ -28,17 +28,21 @@ export function isValidUploadFileName(name: string): boolean {
   return FILE_NAME_PATTERN.test(name);
 }
 
-/** Verkleint de afbeelding, bewaart ze als webp en geeft de API-URL terug. */
-export async function saveImage(input: Buffer, profile: ImageProfile = 'default'): Promise<string> {
-  const dir = getUploadDir();
-  await fs.mkdir(dir, { recursive: true });
+/** Verkleint de afbeelding en zet ze om naar webp. */
+export async function processImage(input: Buffer, profile: ImageProfile = 'default'): Promise<Buffer> {
   const { size, quality } = IMAGE_PROFILES[profile];
-
-  const output = await sharp(input)
+  return sharp(input)
     .rotate() // EXIF-oriëntatie van gsm-foto's toepassen
     .resize({ width: size, height: size, fit: 'inside', withoutEnlargement: true })
     .webp({ quality })
     .toBuffer();
+}
+
+/** Verkleint de afbeelding, bewaart ze als webp en geeft de API-URL terug. */
+export async function saveImage(input: Buffer, profile: ImageProfile = 'default'): Promise<string> {
+  const dir = getUploadDir();
+  await fs.mkdir(dir, { recursive: true });
+  const output = await processImage(input, profile);
 
   const fileName = `${randomUUID()}.webp`;
   await fs.writeFile(path.join(dir, fileName), output);

@@ -1,7 +1,8 @@
 import type { TransactionSql } from 'postgres';
 import { sql } from '@/lib/db';
 import { deleteUploadByUrl } from '@/lib/uploads';
-import type { Invoice, InvoiceFile } from '@/lib/invoices/shared';
+import { deleteFromDrive } from '@/lib/drive';
+import { DRIVE_FILE_PATTERN, DRIVE_URL_PREFIX, type Invoice, type InvoiceFile } from '@/lib/invoices/shared';
 
 function invoiceColumns() {
   return sql`
@@ -55,7 +56,21 @@ export async function replaceInvoiceFiles(
   await tx`INSERT INTO invoice_files ${tx(rows, 'invoice_id', 'url', 'kind', 'sort_order')}`;
 }
 
-/** Verwijdert bestanden van schijf; pas oproepen nadat de databasewijziging gelukt is. */
+/** Verwijdert bestanden van schijf of uit Drive; pas oproepen nadat de databasewijziging gelukt is. */
 export async function deleteFilesFromDisk(urls: string[]): Promise<void> {
-  await Promise.all(urls.map((url) => deleteUploadByUrl(url)));
+  await Promise.all(
+    urls.map(async (url) => {
+      if (url.startsWith(DRIVE_URL_PREFIX)) {
+        const match = DRIVE_FILE_PATTERN.exec(url.slice(DRIVE_URL_PREFIX.length));
+        if (!match) return;
+        try {
+          await deleteFromDrive(match[1]);
+        } catch (error) {
+          console.error('Bestand uit Drive verwijderen mislukt', error);
+        }
+      } else {
+        await deleteUploadByUrl(url);
+      }
+    }),
+  );
 }

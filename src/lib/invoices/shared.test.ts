@@ -67,6 +67,13 @@ test('fileKindFromUrl aanvaardt enkel eigen uploads', () => {
   assert.equal(fileKindFromUrl(42), null);
 });
 
+test('fileKindFromUrl aanvaardt bestanden in Google Drive', () => {
+  assert.equal(fileKindFromUrl('/api/invoice-files/1AbC_dEf-GhIjKlMnOp.webp'), 'image');
+  assert.equal(fileKindFromUrl('/api/invoice-files/1AbC_dEf-GhIjKlMnOp.pdf'), 'pdf');
+  assert.equal(fileKindFromUrl('/api/invoice-files/../x.pdf'), null);
+  assert.equal(fileKindFromUrl('/api/invoice-files/1AbC_dEf-GhIjKlMnOp.png'), null);
+});
+
 test('sortInvoices op einde garantie zet facturen zonder garantie achteraan', () => {
   const list = [
     invoice({ title: 'C', warranty_until: null }),

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -9,13 +9,20 @@ import { useToast } from '@/components/ui/Toast';
 import { EnergyFlowDiagram } from '@/components/energy/EnergyFlowDiagram';
 import { BatteryCountdownBanner } from '@/components/energy/BatteryCountdownBanner';
 import { InfoButton } from '@/components/energy/InfoButton';
+import { EnergyChartsSection } from '@/components/energy/EnergyChartsSection';
+import { EnergyMonthlySection } from '@/components/energy/EnergyMonthlySection';
 import { useEnergy } from '@/lib/hooks/useEnergy';
+import { useEnergyHistory } from '@/lib/hooks/useEnergyHistory';
 import {
   computeApplianceAdvice,
+  computeCarChargingEstimate,
+  computeCarCostSplit,
   computeCostSummary,
   computeDayStrategy,
   computeQuarterPeak,
   computeSelfConsumption,
+  DEFAULT_BATTERY_PURCHASE_EUR,
+  DEFAULT_BATTERY_START_MONTH,
   describeBatteryPower,
   describeCarCharging,
   DISCHARGE_PRESETS,
@@ -27,6 +34,7 @@ import {
   formatPower,
   formatSafePower,
   formatTariff,
+  getOfficialCregTariff,
   socBarColor,
   SOLAR_CONFIG,
   type AdviceLevel,
@@ -116,17 +124,85 @@ function formatLastTriggered(iso: string | null): string {
 
 export default function EnergyPage() {
   const { data, error, loading, refreshing, refetch } = useEnergy(true);
+  const { data: history, error: historyError, loading: historyLoading, refetch: refetchHistory } = useEnergyHistory(true);
   const { toast } = useToast();
   const [savingDischarge, setSavingDischarge] = useState<number | null>(null);
   const [savingBuffer, setSavingBuffer] = useState(false);
   const [savingCar, setSavingCar] = useState(false);
   const [savingAuto, setSavingAuto] = useState<EnergyAutomationKey | null>(null);
+  const [customCregRate, setCustomCregRate] = useState<number | null>(null);
+  const [editingCreg, setEditingCreg] = useState(false);
+  const [cregInput, setCregInput] = useState('');
+  const [batteryPriceEur, setBatteryPriceEur] = useState<number>(DEFAULT_BATTERY_PURCHASE_EUR);
+  const [batteryStartMonth, setBatteryStartMonth] = useState<string>(DEFAULT_BATTERY_START_MONTH);
+
+  useEffect(() => {
+    try {
+      const savedCreg = localStorage.getItem('energy:cregRateCustom');
+      if (savedCreg) {
+        const n = Number(savedCreg);
+        if (Number.isFinite(n) && n > 0 && n < 2) setCustomCregRate(n);
+      }
+      const savedPrice = localStorage.getItem('energy:batteryPriceEur');
+      if (savedPrice) {
+        const p = Number(savedPrice);
+        if (Number.isFinite(p) && p >= 100) setBatteryPriceEur(Math.round(p));
+      }
+      const savedStart = localStorage.getItem('energy:batteryStartMonth');
+      if (savedStart && /^\d{4}-\d{2}$/.test(savedStart)) {
+        setBatteryStartMonth(savedStart);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  function updateCustomCregRate(value: number | null) {
+    setCustomCregRate(value);
+    try {
+      if (value === null) localStorage.removeItem('energy:cregRateCustom');
+      else localStorage.setItem('energy:cregRateCustom', String(value));
+    } catch {
+      // ignore
+    }
+  }
+
+  function updateBatteryPriceEur(value: number) {
+    setBatteryPriceEur(value);
+    try {
+      localStorage.setItem('energy:batteryPriceEur', String(value));
+    } catch {
+      // ignore
+    }
+  }
+
+  function updateBatteryStartMonth(value: string) {
+    setBatteryStartMonth(value);
+    try {
+      localStorage.setItem('energy:batteryStartMonth', value);
+    } catch {
+      // ignore
+    }
+  }
+
+  function saveCregInput() {
+    const parsed = Number(cregInput.replace(',', '.'));
+    if (Number.isFinite(parsed) && parsed > 0 && parsed < 2) {
+      updateCustomCregRate(Math.round(parsed * 10000) / 10000);
+    }
+    setEditingCreg(false);
+  }
 
   const measuredAt = data ? new Date(data.updatedAt) : null;
+  const officialCreg = getOfficialCregTariff(measuredAt ?? new Date());
+  const cregRate = customCregRate ?? officialCreg.rateEurPerKWh;
+  const cregRateLabel = `${(cregRate * 100).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} c€/kWh`;
   const batteryStatus = data ? describeBatteryPower(data.battery.powerW) : null;
   const carChargeStatus = data?.car
     ? describeCarCharging(data.car.charging, data.car.chargeState, data.car.chargePowerKw, data.carChargingHome)
     : null;
+  const carEstimate = data && measuredAt ? computeCarChargingEstimate(data.car, measuredAt) : null;
+  const carCostSplit = data ? computeCarCostSplit(data, cregRate) : null;
   const carUpdatedTime =
     data?.car?.lastUpdated && !Number.isNaN(Date.parse(data.car.lastUpdated))
       ? new Date(data.car.lastUpdated).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })
@@ -253,7 +329,15 @@ export default function EnergyPage() {
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-100 text-xl">⚡</span>
             <h1 className="text-2xl font-bold text-amber-900">Energiebeheer</h1>
           </div>
-          <Button size="sm" variant="secondary" disabled={refreshing} onClick={() => void refetch()}>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={refreshing}
+            onClick={() => {
+              void refetch();
+              void refetchHistory();
+            }}
+          >
             {refreshing ? 'Bezig…' : '↻ Vernieuwen'}
           </Button>
         </header>
@@ -352,6 +436,14 @@ export default function EnergyPage() {
                             : ''}
                         </div>
                       )}
+                      {carEstimate && (
+                        <div className="mt-1 inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-sky-100/90 px-2 py-0.5 text-[11px] font-medium text-sky-900">
+                          <span>⏱️ Klaar rond {carEstimate.etaLabel}</span>
+                          <span className="text-sky-700">
+                            (nog {carEstimate.durationLabel} · ~{formatAmount(carEstimate.remainingGridKWh, 'kWh', 1)})
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-2.5">
@@ -418,6 +510,9 @@ export default function EnergyPage() {
                         {data.car.outsideTempC !== null ? `buiten ${formatAmount(data.car.outsideTempC, '°C')}` : ''}
                       </span>
                       <span>
+                        {data.car.chargedTodayKWh !== null && data.car.chargedTodayKWh >= 0.05
+                          ? `vandaag ~${formatAmount(data.car.chargedTodayKWh, 'kWh', 1)} thuis geladen · `
+                          : ''}
                         {carUpdatedTime
                           ? `VW-meting ${carUpdatedTime}${data.car.minutesAgo !== null ? ` (${data.car.minutesAgo} min geleden)` : ''}`
                           : 'VW EU Data Act (elke 15 min)'}
@@ -484,6 +579,97 @@ export default function EnergyPage() {
                       </div>
                     </div>
                   </div>
+                  {carCostSplit && (
+                    <div className="rounded-xl border border-sky-200/80 bg-sky-50/70 p-3.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-sky-900">🚗 Splitsing privé vs. werkgever (vandaag)</span>
+                        {!editingCreg ? (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCregInput(cregRate.toFixed(4).replace('.', ','));
+                                setEditingCreg(true);
+                              }}
+                              className="text-[11px] font-medium text-sky-700 hover:underline"
+                            >
+                              {customCregRate !== null
+                                ? `Aangepast: ${cregRateLabel}`
+                                : `CREG ${officialCreg.quarterLabel}: ${cregRateLabel}`} · aanpassen
+                            </button>
+                            {customCregRate !== null && (
+                              <button
+                                type="button"
+                                onClick={() => updateCustomCregRate(null)}
+                                className="text-[11px] text-gray-500 hover:text-gray-700 hover:underline"
+                              >
+                                reset
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs text-sky-800">€</span>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={cregInput}
+                              onChange={(e) => setCregInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') saveCregInput();
+                                if (e.key === 'Escape') setEditingCreg(false);
+                              }}
+                              className="w-20 rounded-lg border border-sky-300 bg-white px-2 py-0.5 text-xs tabular-nums text-gray-900 focus:border-sky-500 focus:outline-none"
+                              aria-label="CREG-tarief in euro per kWh"
+                            />
+                            <Button size="sm" variant="secondary" onClick={saveCregInput}>
+                              OK
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                        <div>
+                          <div className="text-sky-800/80">Privé (huis)</div>
+                          <div className="mt-0.5 text-base font-bold tabular-nums text-gray-900">
+                            {formatEuro(carCostSplit.privateElectricityEur)}
+                          </div>
+                          <div className="text-[11px] text-gray-500">{formatAmount(carCostSplit.privateKWh, 'kWh', 1)}</div>
+                        </div>
+                        <div>
+                          <div className="text-sky-800/80">Stroom auto (kost)</div>
+                          <div className="mt-0.5 text-base font-bold tabular-nums text-gray-900">
+                            {formatEuro(carCostSplit.evActualCostEur)}
+                          </div>
+                          <div className="text-[11px] text-gray-500">~{formatAmount(carCostSplit.evKWh, 'kWh', 1)} · eigen tarief</div>
+                        </div>
+                        <div>
+                          <div className="text-sky-800/80">Vergoeding ID.7</div>
+                          <div className="mt-0.5 text-base font-bold tabular-nums text-emerald-700">
+                            +{formatEuro(carCostSplit.evReimbursedEur)}
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            {carCostSplit.evMarginEur > 0.01
+                              ? `marge +${formatEuro(carCostSplit.evMarginEur)}`
+                              : carCostSplit.evMarginEur < -0.01
+                                ? `verschil ${formatEuro(carCostSplit.evMarginEur)}`
+                                : 'gelijk aan kostprijs'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-sky-800/80">Netto zelf betalen</div>
+                          <div className="mt-0.5 text-base font-bold tabular-nums text-sky-950">
+                            {formatEuro(carCostSplit.netAfterReimbursementEur)}
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            {costs.electricityTodayEur !== null
+                              ? `${formatEuro(costs.electricityTodayEur)} − ${formatEuro(carCostSplit.evReimbursedEur)}`
+                              : 'na CREG-vergoeding'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                   <div className="border-t border-gray-100 pt-3 text-[11px] text-gray-400">
                     All-in incl. 6% btw (factuur Energie.be): 25,6 c€/kWh afname · 2,4 c€/kWh injectie · 79,0 c€/m³ gas · {formatEuro(ENERGY_TARIFFS.capacityPerKwYear)}/kW/jaar ({formatEuro(costs.capacityPerKwMonthEur)}/kW/mnd) · excl. vaste jaarkosten.
                   </div>
@@ -591,59 +777,6 @@ export default function EnergyPage() {
                         : 'Laad nu bij (800 W)'}
                   </Button>
                 </div>
-              </Card>
-            </section>
-
-            <section className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🤖 Automatisaties (Home Assistant)</h2>
-                  <InfoButton infoKey="automations" />
-                </div>
-                <span className="text-xs text-gray-400">
-                  {data.automations.filter((a) => a.enabled).length} van {ENERGY_AUTOMATIONS.length} actief
-                </span>
-              </div>
-              <Card padding={false}>
-                <ul className="divide-y divide-gray-100">
-                  {ENERGY_AUTOMATIONS.map((def) => {
-                    const status = data.automations.find((a) => a.key === def.key);
-                    const enabled = status?.enabled === true;
-                    const available = status?.enabled !== null && status?.enabled !== undefined;
-                    const busy = savingAuto === def.key;
-                    return (
-                      <li key={def.key} className="flex items-start justify-between gap-4 px-5 py-4">
-                        <div className="flex min-w-0 items-start gap-3">
-                          <span className="mt-0.5 text-xl">{def.icon}</span>
-                          <div className="min-w-0">
-                            <div className="text-sm font-semibold text-gray-900">{def.label}</div>
-                            <p className="mt-0.5 text-xs text-gray-500">{def.description}</p>
-                            <div className="mt-1 text-[11px] text-gray-400">
-                              {available ? formatLastTriggered(status?.lastTriggered ?? null) : 'Niet gevonden in Home Assistant'}
-                            </div>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={enabled}
-                          aria-label={`${def.label} ${enabled ? 'uitzetten' : 'aanzetten'}`}
-                          disabled={!available || busy}
-                          onClick={() => void toggleAutomation(def.key, def.label, !enabled)}
-                          className={`relative mt-1 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-40 ${
-                            enabled ? 'bg-amber-500' : 'bg-gray-300'
-                          }`}
-                        >
-                          <span
-                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                              enabled ? 'translate-x-6' : 'translate-x-1'
-                            }`}
-                          />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
               </Card>
             </section>
 
@@ -825,6 +958,22 @@ export default function EnergyPage() {
               </section>
             )}
 
+            <EnergyChartsSection
+              history={history}
+              loading={historyLoading}
+              error={historyError}
+              climate={data.climate}
+            />
+
+            <EnergyMonthlySection
+              battery={data.battery}
+              history={history}
+              batteryPurchaseEur={batteryPriceEur}
+              batteryStartMonth={batteryStartMonth}
+              onUpdateBatteryPurchaseEur={updateBatteryPriceEur}
+              onUpdateBatteryStartMonth={updateBatteryStartMonth}
+            />
+
             <section className="space-y-2">
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">📅 Vandaag</h2>
@@ -846,6 +995,59 @@ export default function EnergyPage() {
                   sub={formatTariff(data.grid.tariff)}
                 />
               </div>
+            </section>
+
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">🤖 Automatisaties (Home Assistant)</h2>
+                  <InfoButton infoKey="automations" />
+                </div>
+                <span className="text-xs text-gray-400">
+                  {data.automations.filter((a) => a.enabled).length} van {ENERGY_AUTOMATIONS.length} actief
+                </span>
+              </div>
+              <Card padding={false}>
+                <ul className="divide-y divide-gray-100">
+                  {ENERGY_AUTOMATIONS.map((def) => {
+                    const status = data.automations.find((a) => a.key === def.key);
+                    const enabled = status?.enabled === true;
+                    const available = status?.enabled !== null && status?.enabled !== undefined;
+                    const busy = savingAuto === def.key;
+                    return (
+                      <li key={def.key} className="flex items-start justify-between gap-4 px-5 py-4">
+                        <div className="flex min-w-0 items-start gap-3">
+                          <span className="mt-0.5 text-xl">{def.icon}</span>
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-gray-900">{def.label}</div>
+                            <p className="mt-0.5 text-xs text-gray-500">{def.description}</p>
+                            <div className="mt-1 text-[11px] text-gray-400">
+                              {available ? formatLastTriggered(status?.lastTriggered ?? null) : 'Niet gevonden in Home Assistant'}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={enabled}
+                          aria-label={`${def.label} ${enabled ? 'uitzetten' : 'aanzetten'}`}
+                          disabled={!available || busy}
+                          onClick={() => void toggleAutomation(def.key, def.label, !enabled)}
+                          className={`relative mt-1 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-40 ${
+                            enabled ? 'bg-amber-500' : 'bg-gray-300'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                              enabled ? 'translate-x-6' : 'translate-x-1'
+                            }`}
+                          />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
             </section>
 
             <p className={`text-xs ${error ? 'text-red-600' : 'text-gray-400'}`}>

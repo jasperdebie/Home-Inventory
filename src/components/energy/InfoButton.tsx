@@ -42,6 +42,7 @@ export const ENERGY_INFO = {
       'Waarom beschermen? Je bedrijfswagen wordt vergoed via je laadpaal; je wil dus niet dat je eigen thuisbatterij zich leegtrekt in de auto.',
       'Directe bescherming: zet "Thuisladen" aan zodra je inplugt — je Marstek gaat meteen naar 0 W.',
       'Automatisch vangnet: vergeet je de knop, dan schakelt Home Assistant hem zelf aan zodra VW AC-laden (≥ 0,5 kW) meldt én je thuis > 1,2 kW afneemt.',
+      'Klaar-om-tijdstip: schat de resterende laadtijd tot je laaddoel op basis van het actuele AC-laadvermogen en ~90% laadrendement.',
       'Automatisch uit: na 2 minuten onder 1 kW op je P1-meter (of zodra VW stopt met laden) gaat de knop vanzelf weer uit.',
     ],
     tip: 'Laad je op het werk of aan een snellader langs de snelweg (DC), dan blijft Thuisladen uit en werkt je thuisbatterij gewoon verder.',
@@ -52,6 +53,7 @@ export const ENERGY_INFO = {
       'Berekent je variabele dagkosten, je directe zonnebesparing en de maandelijkse impact van je piek op basis van je exacte Energie.be Vast 03/26 contract (incl. 6% btw).',
     bullets: [
       'Stroom vandaag: afname × 25,55 c€/kWh min teruglevering × 2,44 c€/kWh.',
+      'Privé vs. werkgever (CREG): kiest automatisch het officiële Vlaamse CREG-kwartaaltarief (Q4 2026: 32,25 c€/kWh · Q1 2027: 36,16 c€/kWh), zodat je meteen je echte eigen stroomkost én je netto CREG-marge ziet.',
       'Gas vandaag: gasverbruik in m³ × 79,03 c€/m³ (11,456 kWh/m³).',
       'Zon uitgespaard: elke zelf gebruikte kWh spaart 25,55 c€ uit (i.p.v. slechts 2,44 c€ injectievergoeding).',
       'Capaciteit (maand): € 12,60 basis voor het Vlaamse minimumforfait (2,5 kW) + € 5,04 per kW daarboven.',
@@ -124,6 +126,28 @@ export const ENERGY_INFO = {
       'Batterij geladen / ontladen: totale kWh die vandaag de Marstek in en uit gingen.',
     ],
     tip: 'Hoe dichter "zelf gebruikt" bij 100% zit, hoe meer dure netstroom (25,6 c€/kWh) je vandaag hebt uitgespaard.',
+  },
+  charts: {
+    title: '📊 Grafieken: 24u, 7d & Gas/verwarming',
+    summary:
+      'Interactieve historiek uit de langetermijnstatistieken van Home Assistant, gecombineerd met uurlijkse buitentemperatuur en je binnensensor (Hal).',
+    bullets: [
+      '24 uur: netafname (blauw), zon (geel) en het verloop van je batterij-% (groene lijn) per uur.',
+      '7 dagen: dagelijkse stroom- en gaskost naast elkaar, inclusief de hoogste kwartierpiek per dag.',
+      'Gas & verwarming: uurlijks gasverbruik (oranje) afgezet tegen de buitentemperatuur (blauwe lijn) — zo zie je exact op welke uren de ketel het hardst draait.',
+    ],
+    tip: 'Tik of klik op een uur- of dagbalk om de exacte cijfers van dat moment te bekijken.',
+  },
+  monthlyRoi: {
+    title: '📈 Maandoverzicht & batterij-opbrengst (ROI)',
+    summary:
+      'Toont de totale netto opbrengst en terugverdientijd van je Marstek-batterij én je maandelijkse stroom-, gas- en capaciteitskosten.',
+    bullets: [
+      'Netto batterij-opbrengst = ontladen kWh × 25,55 c€ (uitgespaarde afname) min geladen kWh × 2,44 c€ (gemiste injectievergoeding).',
+      'Aankoopprijs aanpasbaar: klik op "Aanpassen" om jouw exacte aanschafprijs in te vullen; die wordt lokaal in je browser bewaard.',
+      'Fluvius piekgemiddelde: het capaciteitstarief wordt berekend op het 12-maands gemiddelde van je maandpieken (met minstens 2,5 kW per maand).',
+    ],
+    tip: 'Eén hoge maandpiek telt op je jaarafrekening maar voor 1/12 mee — elke rustige maand onder 2,5 kW trekt je gemiddelde direct weer omlaag.',
   },
 } as const satisfies Record<string, EnergyInfoContent>;
 

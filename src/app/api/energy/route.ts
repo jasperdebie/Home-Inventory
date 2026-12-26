@@ -5,6 +5,7 @@ import {
   DAILY_COUNTERS,
   ENERGY_AUTOMATIONS,
   ENERGY_ENTITIES,
+  integrateEvChargingKWh,
   parseHomeWizardPeakTimestamp,
   RELOCK_BELOW_W,
   SOLAR_CONFIG,
@@ -25,10 +26,18 @@ const TIMEOUT_MS = 8000;
 const DAY_START_WINDOW_MS = 60 * 60 * 1000;
 const SOLAR_CACHE_TTL_MS = 30 * 60 * 1000;
 const PEAK_TS_CACHE_TTL_MS = 5 * 60 * 1000;
-const BATTERY_GRACE_MS = 2 * 60 * 1000;
+const BATTERY_GRACE_MS = 5 * 60 * 1000;
+const BATTERY_HISTORY_FALLBACK_TTL_MS = 45 * 1000;
+const EV_TODAY_CACHE_TTL_MS = 60 * 1000;
 const DEFAULT_P1_URL = 'http://192.168.1.59';
 
-type HaState = { entity_id: string; state: string; last_changed?: string; lu?: number; attributes?: { last_triggered?: string | null } };
+type HaState = {
+  entity_id: string;
+  state: string;
+  last_changed?: string;
+  lu?: number;
+  attributes?: { last_triggered?: string | null; temperature?: number | null };
+};
 type HaConfig = { latitude?: number; longitude?: number };
 type OpenMeteoResponse = { hourly?: { time?: string[]; global_tilted_irradiance?: (number | null)[] } };
 type P1DataResponse = { montly_power_peak_timestamp?: number | string | null };
@@ -39,6 +48,8 @@ let locationCache: { lat: number; lon: number } | null = null;
 let solarRawCache: { fetchedAt: number; times: string[]; gti: (number | null)[] } | null = null;
 let peakTsCache: { fetchedAt: number; peakW: number | null; peakAt: string | null } | null = null;
 let lastBatteryCache: { seenAt: number; data: EnergySnapshot['battery'] } | null = null;
+let batteryHistoryCache: { fetchedAt: number; data: Partial<EnergySnapshot['battery']> } | null = null;
+let evTodayCache: { fetchedAt: number; day: string; kwh: number } | null = null;
 
 function haConfig() {
   const url = process.env.HA_URL?.replace(/\/+$/, '');
@@ -227,6 +238,82 @@ async function getPendingBatteryAction(
   return computePendingBatteryAction(series, kind, now.getTime());
 }
 
+/**
+ * Valt bij kortstondige Modbus-unavailable terug op de laatst geldige waarden uit de afgelopen 30 min HA-historiek.
+ */
+async function getBatteryHistoryFallback(now: Date): Promise<Partial<EnergySnapshot['battery']>> {
+  if (batteryHistoryCache && now.getTime() - batteryHistoryCache.fetchedAt < BATTERY_HISTORY_FALLBACK_TTL_MS) {
+    return batteryHistoryCache.data;
+  }
+
+  const keys = [
+    'batterySoc',
+    'batteryNetPower',
+    'batteryRemainingKWh',
+    'batteryCapacityKWh',
+    'batteryChargedDaily',
+    'batteryDischargedDaily',
+    'batteryTotalChargedKWh',
+    'batteryTotalDischargedKWh',
+    'batteryMaxDischargePower',
+    'batteryEfficiency',
+  ] as const;
+
+  const start = new Date(now.getTime() - 30 * 60 * 1000);
+  const ids = keys.map((k) => ENERGY_ENTITIES[k]).join(',');
+  const history = await haGet<HaState[][]>(
+    `/api/history/period/${encodeURIComponent(start.toISOString())}` +
+      `?filter_entity_id=${ids}&minimal_response&no_attributes`,
+  );
+
+  const lastValidById = new Map<string, number>();
+  for (const series of history) {
+    const id = series[0]?.entity_id;
+    if (!id) continue;
+    for (let i = series.length - 1; i >= 0; i--) {
+      const n = toNumber(series[i].state);
+      if (n !== null) {
+        lastValidById.set(id, n);
+        break;
+      }
+    }
+  }
+
+  const data: Partial<EnergySnapshot['battery']> = {
+    socPercent: lastValidById.get(ENERGY_ENTITIES.batterySoc) ?? null,
+    powerW: lastValidById.get(ENERGY_ENTITIES.batteryNetPower) ?? null,
+    remainingKWh: lastValidById.get(ENERGY_ENTITIES.batteryRemainingKWh) ?? null,
+    capacityKWh: lastValidById.get(ENERGY_ENTITIES.batteryCapacityKWh) ?? null,
+    chargedTodayKWh: lastValidById.get(ENERGY_ENTITIES.batteryChargedDaily) ?? null,
+    dischargedTodayKWh: lastValidById.get(ENERGY_ENTITIES.batteryDischargedDaily) ?? null,
+    totalChargedKWh: lastValidById.get(ENERGY_ENTITIES.batteryTotalChargedKWh) ?? null,
+    totalDischargedKWh: lastValidById.get(ENERGY_ENTITIES.batteryTotalDischargedKWh) ?? null,
+    maxDischargeW: lastValidById.get(ENERGY_ENTITIES.batteryMaxDischargePower) ?? null,
+    efficiencyPercent: lastValidById.get(ENERGY_ENTITIES.batteryEfficiency) ?? null,
+  };
+  batteryHistoryCache = { fetchedAt: now.getTime(), data };
+  return data;
+}
+
+async function getEvChargedTodayKWh(now: Date): Promise<number> {
+  const clock = brusselsClock(now);
+  if (evTodayCache && evTodayCache.day === clock.day && now.getTime() - evTodayCache.fetchedAt < EV_TODAY_CACHE_TTL_MS) {
+    return evTodayCache.kwh;
+  }
+
+  const ids = `${ENERGY_ENTITIES.carChargingHome},${ENERGY_ENTITIES.carChargePowerKw}`;
+  const history = await haGet<HaState[][]>(
+    `/api/history/period/${encodeURIComponent(clock.start.toISOString())}` +
+      `?filter_entity_id=${ids}&minimal_response&no_attributes`,
+  );
+
+  const homeSeries = history.find((s) => s[0]?.entity_id === ENERGY_ENTITIES.carChargingHome) ?? [];
+  const powerSeries = history.find((s) => s[0]?.entity_id === ENERGY_ENTITIES.carChargePowerKw) ?? [];
+  const kwh = integrateEvChargingKWh(homeSeries, powerSeries, clock.start.getTime(), now.getTime());
+  evTodayCache = { fetchedAt: now.getTime(), day: clock.day, kwh };
+  return kwh;
+}
+
 export async function GET() {
   if (!haConfig()) {
     return NextResponse.json({ error: 'HA_URL en/of HA_TOKEN zijn niet ingesteld' }, { status: 503 });
@@ -287,6 +374,8 @@ export async function GET() {
       capacityKWh: value('batteryCapacityKWh'),
       chargedTodayKWh: value('batteryChargedDaily'),
       dischargedTodayKWh: value('batteryDischargedDaily'),
+      totalChargedKWh: value('batteryTotalChargedKWh'),
+      totalDischargedKWh: value('batteryTotalDischargedKWh'),
       maxDischargeW: value('batteryMaxDischargePower'),
       operatingMode: modeLabel,
       efficiencyPercent: value('batteryEfficiency'),
@@ -294,19 +383,27 @@ export async function GET() {
       pendingAction: null,
     };
 
-    // Korte grace-buffer (2 min) zodat een paar seconden Modbus-reconnect het scherm niet laat flikkeren.
+    // Korte grace-buffer (5 min) + 30 min HA-historiek fallback zodat korte Modbus-hikken het scherm niet blanco maken.
     const graceValid = lastBatteryCache !== null && now.getTime() - lastBatteryCache.seenAt < BATTERY_GRACE_MS;
     const prev = graceValid ? lastBatteryCache!.data : null;
+    const histFallback =
+      rawBattery.socPercent === null && prev === null
+        ? await getBatteryHistoryFallback(now).catch(() => ({} as Partial<EnergySnapshot['battery']>))
+        : {};
     const battery: EnergySnapshot['battery'] = {
-      socPercent: rawBattery.socPercent ?? prev?.socPercent ?? null,
-      powerW: rawBattery.powerW ?? prev?.powerW ?? null,
-      remainingKWh: rawBattery.remainingKWh ?? prev?.remainingKWh ?? null,
-      capacityKWh: rawBattery.capacityKWh ?? prev?.capacityKWh ?? null,
-      chargedTodayKWh: rawBattery.chargedTodayKWh ?? prev?.chargedTodayKWh ?? null,
-      dischargedTodayKWh: rawBattery.dischargedTodayKWh ?? prev?.dischargedTodayKWh ?? null,
-      maxDischargeW: rawBattery.maxDischargeW ?? prev?.maxDischargeW ?? null,
+      socPercent: rawBattery.socPercent ?? prev?.socPercent ?? histFallback.socPercent ?? null,
+      powerW: rawBattery.powerW ?? prev?.powerW ?? histFallback.powerW ?? null,
+      remainingKWh: rawBattery.remainingKWh ?? prev?.remainingKWh ?? histFallback.remainingKWh ?? null,
+      capacityKWh: rawBattery.capacityKWh ?? prev?.capacityKWh ?? histFallback.capacityKWh ?? null,
+      chargedTodayKWh: rawBattery.chargedTodayKWh ?? prev?.chargedTodayKWh ?? histFallback.chargedTodayKWh ?? null,
+      dischargedTodayKWh:
+        rawBattery.dischargedTodayKWh ?? prev?.dischargedTodayKWh ?? histFallback.dischargedTodayKWh ?? null,
+      totalChargedKWh: rawBattery.totalChargedKWh ?? prev?.totalChargedKWh ?? histFallback.totalChargedKWh ?? null,
+      totalDischargedKWh:
+        rawBattery.totalDischargedKWh ?? prev?.totalDischargedKWh ?? histFallback.totalDischargedKWh ?? null,
+      maxDischargeW: rawBattery.maxDischargeW ?? prev?.maxDischargeW ?? histFallback.maxDischargeW ?? null,
       operatingMode: rawBattery.operatingMode ?? prev?.operatingMode ?? null,
-      efficiencyPercent: rawBattery.efficiencyPercent ?? prev?.efficiencyPercent ?? null,
+      efficiencyPercent: rawBattery.efficiencyPercent ?? prev?.efficiencyPercent ?? histFallback.efficiencyPercent ?? null,
       bufferChargingActive:
         rawBattery.socPercent !== null ? rawBattery.bufferChargingActive : (prev?.bufferChargingActive ?? false),
       pendingAction: null,
@@ -359,6 +456,11 @@ export async function GET() {
         ? Math.max(0, Math.round((now.getTime() - Date.parse(carLastUpdated)) / 60000))
         : value('carMinutesSinceSnapshot');
 
+    const carChargedTodayKWh = await getEvChargedTodayKWh(now).catch(() => null);
+    const weatherTemp = fullStateById.get(ENERGY_ENTITIES.weatherHome)?.attributes?.temperature;
+    const outdoorTempC =
+      typeof weatherTemp === 'number' && Number.isFinite(weatherTemp) ? weatherTemp : value('carOutsideTempC');
+
     const car: CarSnapshot | null =
       carStatus !== null || carSoc !== null
         ? {
@@ -379,6 +481,7 @@ export async function GET() {
             lastUpdated: carLastUpdated,
             minutesAgo: carMinutesAgo,
             status: carStatus,
+            chargedTodayKWh: carChargedTodayKWh,
           }
         : null;
 
@@ -394,6 +497,10 @@ export async function GET() {
         exportTodayKWh: today('gridExport'),
       },
       gas: { todayM3: today('gas') },
+      climate: {
+        indoorTempC: value('indoorTempC'),
+        outdoorTempC,
+      },
       battery,
       pv: {
         powerW: value('pvPower'),

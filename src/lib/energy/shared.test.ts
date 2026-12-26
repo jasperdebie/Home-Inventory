@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {
   buildSolarForecast,
   computeApplianceAdvice,
+  computeBatteryRoi,
+  computeCarChargingEstimate,
+  computeCarCostSplit,
   computeCostSummary,
   computeDayStrategy,
   computeHousePower,
@@ -14,6 +17,8 @@ import {
   formatEuro,
   formatPeakTimestamp,
   formatSafePower,
+  getOfficialCregTariff,
+  integrateEvChargingKWh,
   parseHomeWizardPeakTimestamp,
   type EnergySnapshot,
 } from './shared.ts';
@@ -125,6 +130,7 @@ describe('computeApplianceAdvice', () => {
       exportTodayKWh: 0,
     },
     gas: { todayM3: 0.5 },
+    climate: { indoorTempC: 19.8, outdoorTempC: 10 },
     battery: {
       socPercent: 50,
       powerW: 0,
@@ -132,6 +138,8 @@ describe('computeApplianceAdvice', () => {
       capacityKWh: 5.12,
       chargedTodayKWh: 0,
       dischargedTodayKWh: 0,
+      totalChargedKWh: 681.33,
+      totalDischargedKWh: 518.54,
       maxDischargeW: 800,
       operatingMode: 'Auto',
       efficiencyPercent: 76.2,
@@ -221,6 +229,7 @@ describe('computeCostSummary & computeDayStrategy', () => {
       exportTodayKWh: 0.5,
     },
     gas: { todayM3: 2 },
+    climate: { indoorTempC: 20, outdoorTempC: 9.5 },
     battery: {
       socPercent: 40,
       powerW: 0,
@@ -228,6 +237,8 @@ describe('computeCostSummary & computeDayStrategy', () => {
       capacityKWh: 5.12,
       chargedTodayKWh: 0,
       dischargedTodayKWh: 0,
+      totalChargedKWh: 681.33,
+      totalDischargedKWh: 518.54,
       maxDischargeW: 800,
       operatingMode: 'Auto',
       efficiencyPercent: 76.2,
@@ -336,5 +347,137 @@ describe('describeCarCharging', () => {
       label: 'Laaddoel bereikt',
       tone: 'green',
     });
+  });
+});
+
+describe('ID.7 charging ETA, CREG split, EV kWh integration & battery ROI', () => {
+  it('estimates remaining charging time and ETA accurately', () => {
+    const now = new Date(2026, 11, 26, 11, 0, 0);
+    const est = computeCarChargingEstimate(
+      {
+        name: 'VW ID.7 Tourer Pro',
+        socPercent: 69,
+        rangeKm: 282,
+        energyKWh: 48.5,
+        capacityKWh: 75.4,
+        targetSocPercent: 100,
+        charging: true,
+        chargePowerKw: 1.6,
+        chargeState: 'charge_state_charging_hv_battery',
+        chargeType: 'charge_type_ac',
+        locked: true,
+        mileageKm: 50266,
+        outsideTempC: 11.5,
+        lastUpdated: null,
+        minutesAgo: 5,
+        status: 'ok',
+        chargedTodayKWh: 17.6,
+      },
+      now,
+      0.9,
+    );
+    assert.ok(est);
+    // 31% of 75.4 = 23.374 kWh battery -> / 0.9 = 25.971 kWh grid -> / 1.6 = 16.23h
+    assert.ok(est.remainingBatteryKWh > 23.3 && est.remainingBatteryKWh < 23.45);
+    assert.ok(est.hoursRemaining > 16.1 && est.hoursRemaining < 16.35);
+    assert.match(est.etaLabel, /morgen/);
+  });
+
+  it('splits today electricity cost into private house vs employer CREG reimbursement', () => {
+    const split = computeCarCostSplit(
+      {
+        updatedAt: '2026-12-26T11:00:00.000Z',
+        grid: {
+          powerW: 2000,
+          averageDemandW: 1500,
+          peakMonthW: 3964,
+          peakMonthAt: null,
+          tariff: 1,
+          importTodayKWh: 25,
+          exportTodayKWh: 0,
+        },
+        gas: { todayM3: 1 },
+        climate: { indoorTempC: 19.8, outdoorTempC: 10 },
+        battery: {
+          socPercent: 23,
+          powerW: 0,
+          remainingKWh: 1.2,
+          capacityKWh: 5.12,
+          chargedTodayKWh: 0,
+          dischargedTodayKWh: 0,
+          totalChargedKWh: 681.33,
+          totalDischargedKWh: 518.54,
+          maxDischargeW: 0,
+          operatingMode: 'Auto',
+          efficiencyPercent: 76,
+          bufferChargingActive: false,
+          pendingAction: null,
+        },
+        pv: { powerW: 0, todayKWh: 0 },
+        solar: null,
+        carChargingHome: true,
+        car: {
+          name: 'VW ID.7 Tourer Pro',
+          socPercent: 69,
+          rangeKm: 282,
+          energyKWh: 48.5,
+          capacityKWh: 75.4,
+          targetSocPercent: 100,
+          charging: true,
+          chargePowerKw: 1.6,
+          chargeState: 'charge_state_charging_hv_battery',
+          chargeType: 'charge_type_ac',
+          locked: true,
+          mileageKm: 50266,
+          outsideTempC: 11.5,
+          lastUpdated: null,
+          minutesAgo: 5,
+          status: 'ok',
+          chargedTodayKWh: 17.6,
+        },
+        automations: [],
+      },
+      0.31,
+    );
+    assert.ok(split);
+    assert.equal(Math.round(split.privateKWh * 10) / 10, 7.4);
+    assert.ok(Math.abs(split.evReimbursedEur - 17.6 * 0.31) < 0.01);
+    assert.ok(split.evMarginEur > 0);
+  });
+
+  it('computes lifetime battery ROI, payback percentage and remaining years', () => {
+    const roi = computeBatteryRoi(681.33, 518.54, 1300, '2026-08', new Date('2026-12-26T10:00:00Z'));
+    assert.ok(roi);
+    // 518.54 * 0.2555 - 681.33 * 0.0244 = 132.487 - 16.624 = 115.86
+    assert.ok(Math.abs(roi.netSavedEur - 115.86) < 0.05);
+    assert.equal(roi.effectiveEfficiencyPct, 76);
+    assert.ok(roi.paybackPercent > 8.8 && roi.paybackPercent < 9.1);
+    assert.ok(roi.annualSavedEur !== null && roi.annualSavedEur > 250 && roi.annualSavedEur < 330);
+    assert.ok(roi.remainingYears !== null && roi.remainingYears > 3.5 && roi.remainingYears < 4.8);
+    assert.ok(roi.remainingYearsLabel && roi.remainingYearsLabel.includes('jaar'));
+  });
+
+  it('integrates EV home charging kWh from HA boolean and power history', () => {
+    const t0 = Date.parse('2026-12-26T00:00:00.000Z');
+    const now = t0 + 10 * 3_600_000; // 10 hours later
+    const homeSeries = [
+      { state: 'on', last_changed: new Date(t0 - 3_600_000).toISOString() },
+      { state: 'off', last_changed: new Date(t0 + 5 * 3_600_000).toISOString() },
+    ];
+    const powerSeries = [{ state: '1.6', last_changed: new Date(t0 - 3_600_000).toISOString() }];
+    // 5 hours at 1.6 kW = 8.0 kWh
+    assert.equal(integrateEvChargingKWh(homeSeries, powerSeries, t0, now), 8);
+  });
+
+  it('selects the exact official Flanders CREG quarterly tariff for a given date', () => {
+    const q4 = getOfficialCregTariff(new Date(2026, 11, 26));
+    assert.equal(q4.quarterKey, '2026-Q4');
+    assert.equal(q4.rateEurPerKWh, 0.3225);
+    assert.equal(q4.isExactMatch, true);
+
+    const q1Next = getOfficialCregTariff(new Date(2027, 0, 5));
+    assert.equal(q1Next.quarterKey, '2027-Q1');
+    assert.equal(q1Next.rateEurPerKWh, 0.3616);
+    assert.equal(q1Next.isExactMatch, true);
   });
 });

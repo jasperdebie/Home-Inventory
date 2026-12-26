@@ -18,6 +18,8 @@ export const ENERGY_ENTITIES = {
   batteryNetPower: 'sensor.marstek_venus_modbus_ac_power',
   batteryChargedDaily: 'sensor.marstek_venus_modbus_daily_charging_energy',
   batteryDischargedDaily: 'sensor.marstek_venus_modbus_daily_discharging_energy',
+  batteryTotalChargedKWh: 'sensor.marstek_venus_modbus_total_charging_energy',
+  batteryTotalDischargedKWh: 'sensor.marstek_venus_modbus_total_discharging_energy',
   batteryEfficiency: 'sensor.marstek_venus_modbus_round_trip_efficiency_total',
   batteryMode: 'select.marstek_venus_modbus_user_work_mode',
   batteryModbusControl: 'switch.marstek_venus_modbus_rs485_control_mode',
@@ -49,6 +51,10 @@ export const ENERGY_ENTITIES = {
   carOutsideTempC: 'sensor.parking_id_7_tourer_pro_outside_temperature',
   carLastUpdated: 'sensor.parking_id_7_tourer_pro_last_vehicle_update',
   carMinutesSinceSnapshot: 'sensor.parking_id_7_tourer_pro_minutes_since_last_snapshot',
+
+  // Temperatuur & klimaat voor gas-/verwarmingsinzicht.
+  indoorTempC: 'sensor.hal_temperature',
+  weatherHome: 'weather.forecast_home',
 } as const;
 
 export type EnergyEntityKey = keyof typeof ENERGY_ENTITIES;
@@ -87,6 +93,53 @@ export const ENERGY_TARIFFS = {
   // Fallback round-trip verlies als het echte gemeten rendement uit Modbus nog niet bekend is.
   batteryLossPercent: 24,
 } as const;
+
+// Officiële maximale forfaitaire CREG-terugbetalingstarieven voor thuisladen bedrijfswagen in Vlaanderen (incl. btw, FOD Financiën).
+export const CREG_FLANDERS_QUARTERLY_EUR: Record<string, number> = {
+  '2025-Q1': 0.2822,
+  '2025-Q2': 0.3194,
+  '2025-Q3': 0.3456,
+  '2025-Q4': 0.307,
+  '2026-Q1': 0.3132,
+  '2026-Q2': 0.3191,
+  '2026-Q3': 0.3222,
+  '2026-Q4': 0.3225,
+  '2027-Q1': 0.3616,
+};
+
+export function getOfficialCregTariff(date: Date = new Date()): {
+  quarterKey: string;
+  quarterLabel: string;
+  rateEurPerKWh: number;
+  isExactMatch: boolean;
+} {
+  const year = date.getFullYear();
+  const quarter = Math.floor(date.getMonth() / 3) + 1;
+  const quarterKey = `${year}-Q${quarter}`;
+  const exact = CREG_FLANDERS_QUARTERLY_EUR[quarterKey];
+  if (exact !== undefined) {
+    return {
+      quarterKey,
+      quarterLabel: `Q${quarter} ${year}`,
+      rateEurPerKWh: exact,
+      isExactMatch: true,
+    };
+  }
+  // Fallback naar het meest recente bekende kwartaal in de tabel.
+  const keys = Object.keys(CREG_FLANDERS_QUARTERLY_EUR).sort();
+  const latestKey = keys[keys.length - 1];
+  const [ly, lq] = latestKey.split('-');
+  return {
+    quarterKey: latestKey,
+    quarterLabel: `${lq} ${ly}`,
+    rateEurPerKWh: CREG_FLANDERS_QUARTERLY_EUR[latestKey],
+    isExactMatch: false,
+  };
+}
+
+export const DEFAULT_CREG_EUR_PER_KWH = CREG_FLANDERS_QUARTERLY_EUR['2026-Q4'];
+export const DEFAULT_BATTERY_PURCHASE_EUR = 1300;
+export const DEFAULT_BATTERY_START_MONTH = '2026-08';
 
 export type EnergyTariffs = typeof ENERGY_TARIFFS;
 
@@ -211,6 +264,7 @@ export type CarSnapshot = {
   lastUpdated: string | null;
   minutesAgo: number | null;
   status: string | null;
+  chargedTodayKWh: number | null;
 };
 
 export type EnergySnapshot = {
@@ -227,6 +281,10 @@ export type EnergySnapshot = {
   gas: {
     todayM3: number | null;
   };
+  climate: {
+    indoorTempC: number | null;
+    outdoorTempC: number | null;
+  };
   battery: {
     socPercent: number | null;
     powerW: number | null;
@@ -234,6 +292,8 @@ export type EnergySnapshot = {
     capacityKWh: number | null;
     chargedTodayKWh: number | null;
     dischargedTodayKWh: number | null;
+    totalChargedKWh: number | null;
+    totalDischargedKWh: number | null;
     maxDischargeW: number | null;
     operatingMode: string | null;
     efficiencyPercent: number | null;
@@ -248,6 +308,55 @@ export type EnergySnapshot = {
   carChargingHome: boolean;
   car: CarSnapshot | null;
   automations: AutomationStatus[];
+};
+
+export type HourlyHistoryPoint = {
+  ts: string;
+  label: string;
+  importKWh: number;
+  exportKWh: number;
+  pvKWh: number;
+  gasM3: number;
+  batterySocMean: number | null;
+  outdoorTempC: number | null;
+  indoorTempC: number | null;
+  peakW: number | null;
+};
+
+export type DailyHistoryPoint = {
+  date: string;
+  label: string;
+  importKWh: number;
+  exportKWh: number;
+  pvKWh: number;
+  gasM3: number;
+  peakW: number | null;
+  avgOutdoorTempC: number | null;
+  electricityEur: number;
+  gasEur: number;
+};
+
+export type MonthlyHistoryPoint = {
+  monthKey: string;
+  label: string;
+  importKWh: number;
+  exportKWh: number;
+  pvKWh: number | null;
+  gasM3: number;
+  peakW: number | null;
+  billedPeakW: number;
+  electricityEur: number;
+  gasEur: number;
+  capacityEur: number;
+};
+
+export type EnergyHistorySnapshot = {
+  generatedAt: string;
+  hourly24h: HourlyHistoryPoint[];
+  daily7d: DailyHistoryPoint[];
+  monthly: MonthlyHistoryPoint[];
+  rollingPeakAvgW: number | null;
+  rollingPeakMonths: number;
 };
 
 const nl = (value: number, digits: number) =>
@@ -871,4 +980,236 @@ export function computeDayStrategy(
     recommendedLabel: 'Volledig actief (800 W)',
     tips,
   };
+}
+
+export type CarChargingEstimate = {
+  remainingBatteryKWh: number;
+  remainingGridKWh: number;
+  hoursRemaining: number;
+  durationLabel: string;
+  etaLabel: string;
+};
+
+/**
+ * Schat de resterende laadtijd en het verwachte klaar-om-tijdstip van de ID.7 op basis van
+ * huidige SOC, laaddoel, capaciteit en AC-laadvermogen (~90% AC→DC laadrendement).
+ */
+export function computeCarChargingEstimate(
+  car: CarSnapshot | null,
+  now: Date,
+  acEfficiency: number = 0.9,
+): CarChargingEstimate | null {
+  if (!car || !car.charging) return null;
+  if (car.socPercent === null || car.targetSocPercent === null || car.capacityKWh === null) return null;
+  if (car.chargePowerKw === null || car.chargePowerKw < 0.2) return null;
+
+  const remainingSoc = Math.max(0, car.targetSocPercent - car.socPercent);
+  if (remainingSoc <= 0) return null;
+
+  const remainingBatteryKWh = (remainingSoc / 100) * car.capacityKWh;
+  const remainingGridKWh = remainingBatteryKWh / Math.max(0.5, acEfficiency);
+  const hoursRemaining = remainingGridKWh / car.chargePowerKw;
+
+  const totalMinutes = Math.max(1, Math.round(hoursRemaining * 60));
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  const durationLabel = h > 0 ? `${h}u ${String(m).padStart(2, '0')}m` : `${m} min`;
+
+  const eta = new Date(now.getTime() + totalMinutes * 60_000);
+  const sameDay =
+    eta.getFullYear() === now.getFullYear() &&
+    eta.getMonth() === now.getMonth() &&
+    eta.getDate() === now.getDate();
+  const timeStr = eta.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' });
+  const etaLabel = sameDay ? timeStr : `morgen ${timeStr}`;
+
+  return {
+    remainingBatteryKWh,
+    remainingGridKWh,
+    hoursRemaining,
+    durationLabel,
+    etaLabel,
+  };
+}
+
+export type CarCostSplit = {
+  evKWh: number;
+  privateKWh: number;
+  evActualCostEur: number;
+  evReimbursedEur: number;
+  evMarginEur: number;
+  privateElectricityEur: number;
+  netAfterReimbursementEur: number;
+};
+
+/**
+ * Splitst de elektriciteitskost vandaag in privé-huisverbruik vs. thuisladen bedrijfswagen (CREG-vergoeding).
+ */
+export function computeCarCostSplit(
+  snapshot: EnergySnapshot,
+  cregPerKWh: number = DEFAULT_CREG_EUR_PER_KWH,
+  tariffs: EnergyTariffs = ENERGY_TARIFFS,
+): CarCostSplit | null {
+  const rawEvKWh = snapshot.car?.chargedTodayKWh ?? 0;
+  const importKWh = snapshot.grid.importTodayKWh;
+  if (importKWh === null || rawEvKWh < 0.05) return null;
+
+  const evKWh = Math.min(rawEvKWh, Math.max(0, importKWh));
+  const privateKWh = Math.max(0, importKWh - evKWh);
+  const exported = Math.max(0, snapshot.grid.exportTodayKWh ?? 0);
+
+  const evActualCostEur = evKWh * tariffs.importPerKWh;
+  const evReimbursedEur = evKWh * cregPerKWh;
+  const evMarginEur = evReimbursedEur - evActualCostEur;
+  const privateElectricityEur = privateKWh * tariffs.importPerKWh - exported * tariffs.exportPerKWh;
+  const netAfterReimbursementEur = privateElectricityEur - evMarginEur;
+
+  return {
+    evKWh,
+    privateKWh,
+    evActualCostEur,
+    evReimbursedEur,
+    evMarginEur,
+    privateElectricityEur,
+    netAfterReimbursementEur,
+  };
+}
+
+export type BatteryRoiSummary = {
+  totalChargedKWh: number;
+  totalDischargedKWh: number;
+  grossSavedEur: number;
+  lostExportEur: number;
+  netSavedEur: number;
+  effectiveEfficiencyPct: number | null;
+  purchasePriceEur: number;
+  paybackPercent: number;
+  remainingEur: number;
+  annualSavedEur: number | null;
+  remainingYears: number | null;
+  remainingYearsLabel: string | null;
+};
+
+/**
+ * Berekent de totale netto besparing en terugverdientijd (ROI) van de thuisbatterij sinds ingebruikname.
+ */
+export function computeBatteryRoi(
+  totalChargedKWh: number | null,
+  totalDischargedKWh: number | null,
+  purchasePriceEur: number = DEFAULT_BATTERY_PURCHASE_EUR,
+  startMonth: string = DEFAULT_BATTERY_START_MONTH,
+  now: Date = new Date(),
+  tariffs: EnergyTariffs = ENERGY_TARIFFS,
+): BatteryRoiSummary | null {
+  if (totalDischargedKWh === null || totalDischargedKWh <= 0) return null;
+  const charged =
+    totalChargedKWh !== null && totalChargedKWh > 0
+      ? totalChargedKWh
+      : totalDischargedKWh / (1 - tariffs.batteryLossPercent / 100);
+
+  const grossSavedEur = totalDischargedKWh * tariffs.importPerKWh;
+  const lostExportEur = charged * tariffs.exportPerKWh;
+  const netSavedEur = Math.max(0, grossSavedEur - lostExportEur);
+  const effectiveEfficiencyPct = charged > 0 ? Math.min(100, Math.round((totalDischargedKWh / charged) * 100)) : null;
+  const safePrice = Math.max(0, purchasePriceEur);
+  const paybackPercent = safePrice > 0 ? Math.min(100, (netSavedEur / safePrice) * 100) : 0;
+  const remainingEur = Math.max(0, safePrice - netSavedEur);
+
+  let annualSavedEur: number | null = null;
+  let remainingYears: number | null = null;
+  let remainingYearsLabel: string | null = null;
+
+  const match = /^(\d{4})-(\d{2})$/.exec(startMonth.trim());
+  if (match && netSavedEur > 0) {
+    const startMs = Date.UTC(Number(match[1]), Number(match[2]) - 1, 1);
+    const daysInService = (now.getTime() - startMs) / 86_400_000;
+    if (daysInService >= 14) {
+      annualSavedEur = (netSavedEur / daysInService) * 365.25;
+      if (remainingEur <= 0) {
+        remainingYears = 0;
+        remainingYearsLabel = 'Terugverdiend!';
+      } else if (annualSavedEur > 1) {
+        remainingYears = remainingEur / annualSavedEur;
+        if (remainingYears < 1) {
+          remainingYearsLabel = `~${Math.max(1, Math.round(remainingYears * 12))} mnd`;
+        } else {
+          remainingYearsLabel = `~${nl(remainingYears, 1)} jaar`;
+        }
+      }
+    }
+  }
+
+  return {
+    totalChargedKWh: charged,
+    totalDischargedKWh,
+    grossSavedEur,
+    lostExportEur,
+    netSavedEur,
+    effectiveEfficiencyPct,
+    purchasePriceEur: safePrice,
+    paybackPercent,
+    remainingEur,
+    annualSavedEur,
+    remainingYears,
+    remainingYearsLabel,
+  };
+}
+
+/**
+ * Integreert de AC-kWh die vandaag thuis door de auto zijn geladen op basis van de HA-geschiedenis
+ * van `input_boolean.auto_aan_het_opladen` en `sensor.parking_id_7_tourer_pro_charge_power`.
+ */
+export function integrateEvChargingKWh(
+  carHomeSeries: { state: string; last_changed?: string; lu?: number }[],
+  chargePowerSeries: { state: string; last_changed?: string; lu?: number }[],
+  dayStartMs: number,
+  nowMs: number,
+  fallbackPowerKw: number = 1.6,
+): number {
+  if (nowMs <= dayStartMs || carHomeSeries.length === 0) return 0;
+
+  const parseTs = (item: { last_changed?: string; lu?: number }) =>
+    typeof item.lu === 'number' ? item.lu * 1000 : item.last_changed ? Date.parse(item.last_changed) : NaN;
+
+  const homeEvents = carHomeSeries
+    .map((item) => ({ on: item.state === 'on', ts: parseTs(item) }))
+    .filter((e) => Number.isFinite(e.ts))
+    .sort((a, b) => a.ts - b.ts);
+
+  const powerEvents = chargePowerSeries
+    .map((item) => ({ kw: Number(item.state), ts: parseTs(item) }))
+    .filter((e) => Number.isFinite(e.ts) && Number.isFinite(e.kw))
+    .sort((a, b) => a.ts - b.ts);
+
+  if (homeEvents.length === 0) return 0;
+
+  const boundaries = new Set<number>([dayStartMs, nowMs]);
+  for (const e of homeEvents) if (e.ts > dayStartMs && e.ts < nowMs) boundaries.add(e.ts);
+  for (const e of powerEvents) if (e.ts > dayStartMs && e.ts < nowMs) boundaries.add(e.ts);
+  const sorted = [...boundaries].sort((a, b) => a - b);
+
+  let totalKWh = 0;
+  let hi = 0;
+  let pi = 0;
+  let homeOn = false;
+  let currentKw = 0;
+
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const t0 = sorted[i];
+    const t1 = sorted[i + 1];
+    while (hi < homeEvents.length && homeEvents[hi].ts <= t0) {
+      homeOn = homeEvents[hi].on;
+      hi++;
+    }
+    while (pi < powerEvents.length && powerEvents[pi].ts <= t0) {
+      currentKw = powerEvents[pi].kw;
+      pi++;
+    }
+    if (homeOn && t1 > t0) {
+      const kw = currentKw >= 0.2 ? currentKw : fallbackPowerKw;
+      totalKWh += kw * ((t1 - t0) / 3_600_000);
+    }
+  }
+
+  return Math.round(totalKWh * 100) / 100;
 }

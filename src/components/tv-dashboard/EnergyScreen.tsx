@@ -2,6 +2,7 @@ import { EnergyFlowDiagram } from '@/components/energy/EnergyFlowDiagram';
 import { BatteryCountdownBanner } from '@/components/energy/BatteryCountdownBanner';
 import {
   computeApplianceAdvice,
+  computeCarChargingEstimate,
   computeCostSummary,
   computeQuarterPeak,
   computeSelfConsumption,
@@ -90,14 +91,17 @@ function BatteryBarCard({ battery, t }: { battery: EnergySnapshot['battery']; t:
 function CarCompactCard({
   car,
   carChargingHome,
+  now,
   t,
 }: {
   car: CarSnapshot;
   carChargingHome: boolean;
+  now: Date;
   t: EnergyTheme;
 }) {
   if (car.socPercent === null) return null;
   const status = describeCarCharging(car.charging, car.chargeState, car.chargePowerKw, carChargingHome);
+  const eta = computeCarChargingEstimate(car, now);
   const border = carChargingHome || car.charging ? 'border-l-4 border-sky-500' : '';
 
   return (
@@ -112,8 +116,8 @@ function CarCompactCard({
           <span className={`text-base font-medium ${t[status.tone]}`}>{status.label}</span>
         </div>
         <span className={`text-sm tabular-nums ${t.muted}`}>
-          {car.name}
-          {car.targetSocPercent !== null ? ` · doel ${Math.round(car.targetSocPercent)}%` : ''}
+          {eta ? `Klaar ~${eta.etaLabel}` : car.name}
+          {!eta && car.targetSocPercent !== null ? ` · doel ${Math.round(car.targetSocPercent)}%` : ''}
         </span>
       </div>
       <div className={`mt-2.5 h-2 overflow-hidden rounded-full ${t.track}`}>
@@ -331,7 +335,7 @@ export function EnergyScreen({
         <EnergyFlowDiagram data={data} dark={dark} variant="tv" />
         <BatteryBarCard battery={battery} t={t} />
         <BatteryCountdownBanner action={battery.pendingAction} dark={dark} />
-        {data.car && <CarCompactCard car={data.car} carChargingHome={data.carChargingHome} t={t} />}
+        {data.car && <CarCompactCard car={data.car} carChargingHome={data.carChargingHome} now={measuredAt} t={t} />}
       </div>
 
       {/* Rechterkolom: Kosten & Zelfconsumptie, Kwartierpiek-bewaker en Zonnevoorspelling */}

@@ -1,0 +1,247 @@
+'use client';
+
+import { useState } from 'react';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { InfoButton } from '@/components/energy/InfoButton';
+import {
+  computeBatteryRoi,
+  ENERGY_TARIFFS,
+  formatAmount,
+  formatEuro,
+  formatPower,
+  MIN_CAPACITY_PEAK_W,
+  type EnergyHistorySnapshot,
+  type EnergySnapshot,
+} from '@/lib/energy/shared';
+
+type Props = {
+  battery: EnergySnapshot['battery'];
+  history: EnergyHistorySnapshot | null;
+  batteryPurchaseEur: number;
+  batteryStartMonth: string;
+  onUpdateBatteryPurchaseEur: (value: number) => void;
+  onUpdateBatteryStartMonth: (value: string) => void;
+};
+
+function formatStartMonth(ym: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(ym);
+  if (!m) return ym;
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 15));
+  return dt.toLocaleDateString('nl-BE', { month: 'short', year: 'numeric' });
+}
+
+export function EnergyMonthlySection({
+  battery,
+  history,
+  batteryPurchaseEur,
+  batteryStartMonth,
+  onUpdateBatteryPurchaseEur,
+  onUpdateBatteryStartMonth,
+}: Props) {
+  const [editingPrice, setEditingPrice] = useState(false);
+  const [priceInput, setPriceInput] = useState(String(batteryPurchaseEur));
+  const [monthInput, setMonthInput] = useState(batteryStartMonth);
+
+  const roi = computeBatteryRoi(
+    battery.totalChargedKWh,
+    battery.totalDischargedKWh,
+    batteryPurchaseEur,
+    batteryStartMonth,
+  );
+  const monthly = history?.monthly ?? [];
+
+  function saveSettings() {
+    const parsed = Number(priceInput.replace(',', '.'));
+    if (Number.isFinite(parsed) && parsed > 0) {
+      onUpdateBatteryPurchaseEur(Math.round(parsed));
+    }
+    if (/^\d{4}-\d{2}$/.test(monthInput)) {
+      onUpdateBatteryStartMonth(monthInput);
+    }
+    setEditingPrice(false);
+  }
+
+  if (!roi && monthly.length === 0) return null;
+
+  const capAvgMonthEur =
+    history?.rollingPeakAvgW !== null && history?.rollingPeakAvgW !== undefined
+      ? (history.rollingPeakAvgW / 1000) * (ENERGY_TARIFFS.capacityPerKwYear / 12)
+      : null;
+
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center gap-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">📈 Maandoverzicht &amp; batterij-ROI</h2>
+        <InfoButton infoKey="monthlyRoi" />
+      </div>
+
+      <div className="space-y-3">
+        {roi && (
+          <Card className="space-y-3 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="text-sm font-semibold text-gray-900">🔋 Marstek Venus E opbrengst (totaal)</div>
+                <div className="text-xs text-gray-500">
+                  {formatAmount(roi.totalDischargedKWh, 'kWh', 0)} ontladen · {formatAmount(roi.totalChargedKWh, 'kWh', 0)} geladen
+                  {roi.effectiveEfficiencyPct !== null ? ` · rendement ${roi.effectiveEfficiencyPct}%` : ''}
+                </div>
+              </div>
+              {!editingPrice ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPriceInput(String(batteryPurchaseEur));
+                    setMonthInput(batteryStartMonth);
+                    setEditingPrice(true);
+                  }}
+                  className="text-xs font-medium text-amber-700 hover:underline"
+                >
+                  {formatEuro(batteryPurchaseEur)} · sinds {formatStartMonth(batteryStartMonth)} · aanpassen
+                </button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-gray-500">€</span>
+                  <input
+                    type="number"
+                    min="100"
+                    step="50"
+                    value={priceInput}
+                    onChange={(e) => setPriceInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') saveSettings();
+                      if (e.key === 'Escape') setEditingPrice(false);
+                    }}
+                    className="w-20 rounded-lg border border-gray-300 px-2 py-1 text-xs tabular-nums text-gray-900 focus:border-amber-500 focus:outline-none"
+                    aria-label="Aankoopprijs thuisbatterij in euro"
+                  />
+                  <input
+                    type="month"
+                    value={monthInput}
+                    onChange={(e) => setMonthInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') saveSettings();
+                      if (e.key === 'Escape') setEditingPrice(false);
+                    }}
+                    className="rounded-lg border border-gray-300 px-2 py-1 text-xs text-gray-900 focus:border-amber-500 focus:outline-none"
+                    aria-label="Startmaand thuisbatterij"
+                  />
+                  <Button size="sm" variant="secondary" onClick={saveSettings}>
+                    OK
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div>
+                <div className="text-xs text-gray-500">Netto uitgespaard</div>
+                <div className="mt-0.5 text-xl font-bold tabular-nums text-emerald-700">
+                  {formatEuro(roi.netSavedEur)}
+                </div>
+                <div className="text-[11px] text-gray-400">
+                  {formatEuro(roi.grossSavedEur)} − {formatEuro(roi.lostExportEur)} inj.
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-500">Terugverdiend</div>
+                <div className="mt-0.5 text-xl font-bold tabular-nums text-gray-900">
+                  {roi.paybackPercent.toLocaleString('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
+                </div>
+                <div className="text-[11px] text-gray-400">van {formatEuro(roi.purchasePriceEur)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-500">Nog terug te verdienen</div>
+                <div className="mt-0.5 text-xl font-bold tabular-nums text-gray-900">
+                  {formatEuro(roi.remainingEur)}
+                </div>
+                <div className="text-[11px] text-gray-400">excl. piekbesparing</div>
+              </div>
+              <div>
+                <div className="text-xs text-gray-500">Nog ca. te gaan</div>
+                <div className="mt-0.5 text-xl font-bold tabular-nums text-amber-800">
+                  {roi.remainingYearsLabel ?? '–'}
+                </div>
+                <div className="text-[11px] text-gray-400">
+                  {roi.annualSavedEur !== null ? `~${formatEuro(roi.annualSavedEur)}/jaar` : 'stel startmaand in'}
+                </div>
+              </div>
+            </div>
+
+            <div className="h-2.5 overflow-hidden rounded-full bg-gray-100">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all duration-700"
+                style={{ width: `${Math.max(2, Math.min(100, roi.paybackPercent))}%` }}
+              />
+            </div>
+          </Card>
+        )}
+
+        {monthly.length > 0 && (
+          <Card className="space-y-4 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-semibold text-gray-900">📅 Maandoverzicht ({monthly.length} mnd)</div>
+                <div className="text-xs text-gray-500">
+                  Variabele stroom- en gaskost op basis van je Energie.be Vast 03/26 tarief
+                </div>
+              </div>
+              {history?.rollingPeakAvgW !== null && history?.rollingPeakAvgW !== undefined && (
+                <div className="rounded-xl bg-amber-50 px-3 py-1.5 text-right">
+                  <div className="text-[10px] font-medium uppercase tracking-wide text-amber-800">
+                    Gem. piek ({history.rollingPeakMonths} mnd)
+                  </div>
+                  <div className="text-sm font-bold tabular-nums text-amber-950">
+                    {formatPower(history.rollingPeakAvgW)}
+                    {capAvgMonthEur !== null ? ` · ${formatEuro(capAvgMonthEur)}/mnd` : ''}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-gray-100 text-[11px] text-gray-400">
+                    <th className="pb-2 font-medium">Maand</th>
+                    <th className="pb-2 text-right font-medium">Stroom</th>
+                    <th className="pb-2 text-right font-medium">Gas</th>
+                    <th className="pb-2 text-right font-medium">Piek</th>
+                    <th className="pb-2 text-right font-medium">Totaal var.</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 tabular-nums">
+                  {[...monthly].reverse().map((m) => {
+                    const totalEur = m.electricityEur + m.gasEur + m.capacityEur;
+                    return (
+                      <tr key={m.monthKey} className="text-gray-700">
+                        <td className="py-2 font-medium capitalize text-gray-900">{m.label}</td>
+                        <td className="py-2 text-right">
+                          <div>{formatAmount(m.importKWh, 'kWh', 0)}</div>
+                          <div className="text-[10px] text-gray-400">{formatEuro(m.electricityEur)}</div>
+                        </td>
+                        <td className="py-2 text-right">
+                          <div>{formatAmount(m.gasM3, 'm³', 1)}</div>
+                          <div className="text-[10px] text-gray-400">{formatEuro(m.gasEur)}</div>
+                        </td>
+                        <td className="py-2 text-right">
+                          <div>{m.peakW !== null ? formatPower(m.peakW) : '–'}</div>
+                          <div className="text-[10px] text-gray-400">
+                            {m.peakW !== null && m.peakW > MIN_CAPACITY_PEAK_W
+                              ? formatEuro(m.capacityEur)
+                              : 'min. 2,5 kW'}
+                          </div>
+                        </td>
+                        <td className="py-2 text-right font-semibold text-gray-900">{formatEuro(totalEur)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+      </div>
+    </section>
+  );
+}

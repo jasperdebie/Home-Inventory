@@ -202,6 +202,38 @@ export function currentAge(birthday: string, today: Date): number {
   return age;
 }
 
+/** Jaar dat we opslaan als het echte geboortejaar onbekend is (schrikkeljaar, zodat 29/2 kan). */
+export const BIRTHDAY_PLACEHOLDER_YEAR = 2000;
+
+export interface BirthdayParts {
+  day: number;
+  month: number; // 1-12
+  year: number | null;
+}
+
+/** Splitst een opgeslagen verjaardag in dag/maand/(jaar); het jaar is null als het onbekend is. */
+export function splitBirthday(birthday: string | null, hasYear: boolean): BirthdayParts | null {
+  if (!birthday) return null;
+  const [y, m, d] = birthday.split('-').map(Number);
+  if (!m || !d) return null;
+  return { day: d, month: m, year: hasYear ? y : null };
+}
+
+/**
+ * Bouwt de op te slaan waarde uit dag/maand/(jaar). Zonder jaar wordt het placeholderjaar gebruikt.
+ * Geeft null als de combinatie geen geldige datum is (bv. 31/4, of 29/2 in een niet-schrikkeljaar).
+ */
+export function buildBirthday(parts: BirthdayParts): { birthday: string; birthday_has_year: boolean } | null {
+  const { day, month, year } = parts;
+  if (year !== null && (!Number.isInteger(year) || year < 1000 || year > 9999)) return null;
+  const y = year ?? BIRTHDAY_PLACEHOLDER_YEAR;
+  if (!Number.isInteger(month) || month < 1 || month > 12) return null;
+  const daysInMonth = new Date(Date.UTC(y, month, 0)).getUTCDate();
+  if (!Number.isInteger(day) || day < 1 || day > daysInMonth) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return { birthday: `${y}-${pad(month)}-${pad(day)}`, birthday_has_year: year !== null };
+}
+
 /** Historiek: afgehandelde reminders + gegeven cadeau-ideeën, nieuwste eerst. */
 export function buildHistory(reminders: Reminder[], giftIdeas: GiftIdea[]): HistoryEntry[] {
   const out: HistoryEntry[] = [];

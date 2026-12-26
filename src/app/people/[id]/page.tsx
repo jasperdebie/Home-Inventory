@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { usePerson } from '@/lib/hooks/usePerson';
@@ -15,6 +14,7 @@ import { ReminderFormDialog } from '@/components/people/ReminderFormDialog';
 import { GiftIdeaSection } from '@/components/people/GiftIdeaSection';
 import { HistorySection } from '@/components/people/HistorySection';
 import { HouseholdSection } from '@/components/people/HouseholdSection';
+import { BirthdayInput } from '@/components/people/BirthdayInput';
 import { currentAge, currentCardYear, hasCard } from '@/lib/people/shared';
 
 function SectionHeader({
@@ -103,25 +103,11 @@ export default function PersonDetailPage({ params }: { params: Promise<{ id: str
           />
 
           <div>
-            <Input
-              label="Verjaardag"
-              type="date"
-              defaultValue={person.birthday ?? ''}
-              onBlur={(e) => {
-                if ((e.target.value || null) !== person.birthday) {
-                  updatePerson({ birthday: e.target.value || null });
-                }
-              }}
+            <BirthdayInput
+              birthday={person.birthday}
+              hasYear={person.birthday_has_year}
+              onSave={(patch) => updatePerson(patch)}
             />
-            <label className="mt-1 flex items-center gap-2 text-sm text-gray-700">
-              <input
-                type="checkbox"
-                checked={!person.birthday_has_year}
-                onChange={(e) => updatePerson({ birthday_has_year: !e.target.checked })}
-                className="accent-rose-500"
-              />
-              Jaar onbekend
-            </label>
             {person.birthday && person.birthday_has_year && (
               <p className="mt-1 text-xs text-gray-400">
                 Leeftijd: {currentAge(person.birthday, new Date())} jaar

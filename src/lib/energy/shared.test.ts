@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import {
   buildSolarForecast,
   computeApplianceAdvice,
+  computeBaseloadSummary,
   computeBatteryRoi,
   computeCarChargingEstimate,
   computeCarCostSplit,
   computeCostSummary,
   computeDayStrategy,
+  computeDelayTimerAdvice,
   computeHousePower,
   computePendingBatteryAction,
   computeQuarterPeak,
+  computeQuarterPeaksFromFiveMin,
   computeSelfConsumption,
   describeCarCharging,
   describeHouseSources,
@@ -161,6 +164,7 @@ describe('computeApplianceAdvice', () => {
       bestWindow: '12:00–14:00',
       bestWindowStartHour: 12,
       hourlyToday: [],
+      hourlyTomorrow: [],
     },
     carChargingHome: false,
     car: null,
@@ -257,6 +261,7 @@ describe('computeCostSummary & computeDayStrategy', () => {
       bestWindow: null,
       bestWindowStartHour: null,
       hourlyToday: [],
+      hourlyTomorrow: [],
     },
     carChargingHome: false,
     car: null,
@@ -487,5 +492,99 @@ describe('ID.7 charging ETA, CREG split, EV kWh integration & battery ROI', () =
     assert.equal(resolveCarChargingState(true, 'charge_type_ac', true, 46), true);
     assert.equal(resolveCarChargingState(true, 'charge_type_dc', false, 30), true);
     assert.equal(resolveCarChargingState(true, 'charge_type_ac', false, 10), true);
+  });
+});
+
+describe('Delay timer, baseload detector & 7-day top quarter peaks', () => {
+  it('recommends delaying only when today still has a better solar window or peak/cooking conflict', () => {
+    const morning = new Date(2026, 11, 26, 9, 0, 0);
+    const base: EnergySnapshot = {
+      updatedAt: morning.toISOString(),
+      grid: { powerW: 500, averageDemandW: 300, peakMonthW: 3964, peakMonthAt: null, tariff: 1, importTodayKWh: 10, exportTodayKWh: 0 },
+      gas: { todayM3: 1 },
+      climate: { indoorTempC: 20, outdoorTempC: 9 },
+      battery: {
+        socPercent: 25,
+        powerW: 0,
+        remainingKWh: 1.2,
+        capacityKWh: 5.12,
+        chargedTodayKWh: 0,
+        dischargedTodayKWh: 0,
+        totalChargedKWh: 680,
+        totalDischargedKWh: 520,
+        maxDischargeW: 0,
+        operatingMode: 'Auto',
+        efficiencyPercent: 76,
+        bufferChargingActive: false,
+        pendingAction: null,
+      },
+      pv: { powerW: 30, todayKWh: 0.1 },
+      solar: {
+        kwp: 1.5,
+        todayTotalKWh: 3.2,
+        todayRemainingKWh: 3.1,
+        tomorrowTotalKWh: 2.5,
+        currentEstW: 40,
+        peakW: 680,
+        bestWindow: '12:00–14:00',
+        bestWindowStartHour: 12,
+        hourlyToday: [
+          { hour: 9, label: '09u', watts: 40 },
+          { hour: 12, label: '12u', watts: 680 },
+          { hour: 13, label: '13u', watts: 610 },
+        ],
+        hourlyTomorrow: [],
+      },
+      carChargingHome: false,
+      car: null,
+      automations: [],
+    };
+    const advice = computeDelayTimerAdvice(base, null, morning);
+    assert.ok(advice);
+    assert.equal(advice.delayHours, 3);
+    assert.equal(advice.startLabel, '12:00');
+
+    // Op een rustige grijze namiddag (14:00) zonder beter zonvenster vandaag: null (geen ruis).
+    const greyAfternoon = new Date(2026, 11, 26, 14, 0, 0);
+    assert.equal(computeDelayTimerAdvice(base, null, greyAfternoon), null);
+
+    // Tijdens kookpiek (17:30): adviseer +2u (19:00).
+    const cooking = new Date(2026, 11, 26, 17, 30, 0);
+    const cookAdvice = computeDelayTimerAdvice(base, null, cooking);
+    assert.ok(cookAdvice);
+    assert.equal(cookAdvice.startLabel, '19:00');
+  });
+
+  it('computes quiet night baseload while filtering out car-charging nights', () => {
+    const nightMeans = [185, 190, 210, 175, 220, 1780, 1810, 195, 180];
+    const base = computeBaseloadSummary(nightMeans);
+    assert.ok(base);
+    assert.equal(base.sampleHours, 7);
+    assert.ok(base.watts >= 180 && base.watts <= 195);
+    assert.equal(base.rating, 'normal');
+    assert.ok(base.annualEur > 350 && base.annualEur < 460);
+  });
+
+  it('aggregates 5-minute P1 power stats into exact 15-minute Fluvius quarter peaks', () => {
+    const q1 = Date.UTC(2026, 11, 26, 12, 0, 0);
+    const q2 = Date.UTC(2026, 11, 26, 12, 15, 0);
+    const series = [
+      { start: q1, mean: 1200 },
+      { start: q1 + 300_000, mean: 1500 },
+      { start: q1 + 600_000, mean: 1800 }, // avg 1500 W
+      { start: q2, mean: 3000 },
+      { start: q2 + 300_000, mean: 3300 },
+      { start: q2 + 600_000, mean: 3600 }, // avg 3300 W
+    ];
+    const { topPeaks, dailyPeakByDate } = computeQuarterPeaksFromFiveMin(
+      series,
+      (ts) => new Date(ts).toISOString(),
+      () => '2026-12-26',
+      5,
+    );
+    assert.equal(topPeaks.length, 2);
+    assert.equal(topPeaks[0].watts, 3300);
+    assert.equal(topPeaks[1].watts, 1500);
+    assert.equal(dailyPeakByDate.get('2026-12-26'), 3300);
   });
 });

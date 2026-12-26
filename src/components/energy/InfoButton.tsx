@@ -102,6 +102,7 @@ export const ENERGY_INFO = {
       'Donkere balk = al opgebouwde kwartierstand; lichte balk = verwachte eindstand als je huidige verbruik aanhoudt.',
       'Minimumforfait: in Vlaanderen betaal je altijd minstens voor 2,5 kW. Alles daaronder kost niets extra.',
       'Nog veilig te trekken: het constante vermogen dat je in de resterende minuten van dit kwartier nog mag gebruiken zonder boven je grens te gaan.',
+      'Top 5 kwartierpieken (7 dagen): berekend uit 5-minuten P1-gemiddelden per klokkwartier, zodat je precies ziet welk moment je pieken veroorzaakt.',
     ],
     tip: 'Elke 1 kW hogere maandpiek kost gemiddeld € 5,04 extra voor die maand (op jaarbasis € 60,50/kW). Vermijd dus oven + kookplaat + wasmachine in hetzelfde kwartier.',
   },
@@ -112,6 +113,7 @@ export const ENERGY_INFO = {
     bullets: [
       'Rekent met 86% systeemrendement (omvormer-, kabel- en temperatuurverlies).',
       'Beste uren: het aaneengesloten 2-uurs venster met de hoogste verwachte opbrengst — ideaal voor een uitstel-timer.',
+      'Uitstel-timer pilletje: verschijnt automatisch in het adviesvakje wanneer uitstellen vandaag echt loont (betere zonuren later vandaag, piekgevaar, actief thuisladen of tijdens het koken 17u–19u).',
       'Toesteladvies bovenaan houdt rekening met kwartierpiekgevaar, live teruglevering, batterijlading en aankomende zon.',
     ],
     tip: 'Piekgevaar krijgt altijd voorrang op zonne-advies, zodat je nooit onbedoeld een hoge maandpiek trekt.',
@@ -139,13 +141,14 @@ export const ENERGY_INFO = {
     tip: 'Tik of klik op een uur- of dagbalk om de exacte cijfers van dat moment te bekijken.',
   },
   monthlyRoi: {
-    title: '📈 Maandoverzicht & batterij-opbrengst (ROI)',
+    title: '📈 Maandoverzicht, ID.7 CREG & batterij-ROI',
     summary:
-      'Toont de totale netto opbrengst en terugverdientijd van je Marstek-batterij én je maandelijkse stroom-, gas- en capaciteitskosten.',
+      'Bundelt je nachtelijke sluimerverbruik, de maandelijkse ID.7 CREG-vergoeding, de opbrengst/terugverdientijd van je Marstek-batterij én je maandelijkse stroom-, gas- en piekhistoriek.',
     bullets: [
-      'Netto batterij-opbrengst = ontladen kWh × 25,55 c€ (uitgespaarde afname) min geladen kWh × 2,44 c€ (gemiste injectievergoeding).',
-      'Aankoopprijs aanpasbaar: klik op "Aanpassen" om jouw exacte aanschafprijs in te vullen; die wordt lokaal in je browser bewaard.',
-      'Fluvius piekgemiddelde: het capaciteitstarief wordt berekend op het 12-maands gemiddelde van je maandpieken (met minstens 2,5 kW per maand).',
+      'Sluimerverbruik: berekend uit het 25e percentiel van je rustige nachturen (01:00–05:00, laadnachten uitgefilterd). Elke 100 W continu kost ~€ 224/jaar.',
+      'ID.7 CREG-check: telt voltooide thuisladingen automatisch op per maand en rekent met het officiële Vlaamse CREG-kwartaaltarief. Klik op de kWh om exact gelijk te trekken met Optimile.',
+      'Marstek ROI: netto uitgespaard = ontladen × 25,55 c€ min geladen × 2,44 c€. Aankoopprijs én startmaand zijn met 1 klik aanpasbaar.',
+      'Maandpieken: nieuwe maanden worden automatisch om 23:55 bewaard in Home Assistant; oudere Fluvius-maandpieken kan je eenmalig invullen voor je echte 12-maands gemiddelde.',
     ],
     tip: 'Eén hoge maandpiek telt op je jaarafrekening maar voor 1/12 mee — elke rustige maand onder 2,5 kW trekt je gemiddelde direct weer omlaag.',
   },

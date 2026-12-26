@@ -55,6 +55,10 @@ export const ENERGY_ENTITIES = {
   // Temperatuur & klimaat voor gas-/verwarmingsinzicht.
   indoorTempC: 'sensor.hal_temperature',
   weatherHome: 'weather.forecast_home',
+
+  // Blijvende HA-helpers voor maandpiek-archief & ID.7 maandtotalen.
+  archivedMonthlyPeaks: 'input_text.energie_maandpieken',
+  archivedEvMonthlyKWh: 'input_text.energie_id7_maand_kwh',
 } as const;
 
 export type EnergyEntityKey = keyof typeof ENERGY_ENTITIES;
@@ -245,6 +249,7 @@ export type SolarForecast = {
   bestWindow: string | null;
   bestWindowStartHour: number | null;
   hourlyToday: SolarHourEstimate[];
+  hourlyTomorrow: SolarHourEstimate[];
 };
 
 export type CarSnapshot = {
@@ -350,6 +355,32 @@ export type MonthlyHistoryPoint = {
   capacityEur: number;
 };
 
+export type PeakEvent = {
+  ts: string;
+  label: string;
+  watts: number;
+};
+
+export type BaseloadSummary = {
+  watts: number;
+  annualKWh: number;
+  annualEur: number;
+  monthlyEur: number;
+  sampleHours: number;
+  rating: 'low' | 'normal' | 'high';
+};
+
+export type EvMonthlySummary = {
+  monthKey: string;
+  label: string;
+  kwh: number;
+  cregRateEur: number;
+  cregQuarterLabel: string;
+  actualCostEur: number;
+  reimbursedEur: number;
+  marginEur: number;
+};
+
 export type EnergyHistorySnapshot = {
   generatedAt: string;
   hourly24h: HourlyHistoryPoint[];
@@ -357,6 +388,9 @@ export type EnergyHistorySnapshot = {
   monthly: MonthlyHistoryPoint[];
   rollingPeakAvgW: number | null;
   rollingPeakMonths: number;
+  topPeaks7d: PeakEvent[];
+  baseload: BaseloadSummary | null;
+  evMonthly: EvMonthlySummary[];
 };
 
 const nl = (value: number, digits: number) =>
@@ -629,6 +663,7 @@ export function buildSolarForecast(
   performanceRatio: number = SOLAR_CONFIG.performanceRatio,
 ): SolarForecast {
   const hourlyToday: SolarHourEstimate[] = [];
+  const hourlyTomorrow: SolarHourEstimate[] = [];
   let todayTotalWh = 0;
   let todayRemainingWh = 0;
   let tomorrowTotalWh = 0;
@@ -666,6 +701,9 @@ export function buildSolarForecast(
       }
     } else if (date === tomorrowDate) {
       tomorrowTotalWh += watts;
+      if (watts >= 20) {
+        hourlyTomorrow.push({ hour, label: `${String(hour).padStart(2, '0')}u`, watts });
+      }
     }
   }
 
@@ -694,7 +732,168 @@ export function buildSolarForecast(
     bestWindow,
     bestWindowStartHour: bestWindow ? bestStart : null,
     hourlyToday,
+    hourlyTomorrow,
   };
+}
+
+export type DelayTimerAdvice = {
+  action: 'now' | 'delay';
+  delayHours: number;
+  startLabel: string;
+  windowLabel: string;
+  expectedSolarKWh: number;
+  estimatedSaveEur: number;
+  headline: string;
+  detail: string;
+};
+
+/**
+ * Berekent enkel een compact uitstel-timer advies wanneer uitstellen VANDAAG écht zin heeft:
+ * bij een beter zonnevenster later vandaag (+>=0,25 kWh), piekgevaar, actief thuisladen of kookpiek (17u–19u).
+ * Geeft null terug als nu starten gewoon prima is (bv. op een rustige grijze namiddag).
+ */
+export function computeDelayTimerAdvice(
+  snapshot: EnergySnapshot,
+  peakGuard: QuarterPeakGuard | null,
+  now: Date,
+  tariffs: EnergyTariffs = ENERGY_TARIFFS,
+): DelayTimerAdvice | null {
+  const { solar } = snapshot;
+  if (!solar) return null;
+
+  const currentHour = now.getHours();
+  const todayW = new Array<number>(24).fill(0);
+  for (const s of solar.hourlyToday) if (s.hour >= 0 && s.hour < 24) todayW[s.hour] = s.watts;
+
+  const peakBusyNow = peakGuard !== null && (peakGuard.status === 'danger' || peakGuard.status === 'exceeded');
+  const carBusyNow = snapshot.carChargingHome;
+  const cookingHourNow = currentHour === 17 || currentHour === 18;
+  const applianceCycleKWh = 1.5;
+  const spreadPerKWh = tariffs.importPerKWh - tariffs.exportPerKWh;
+
+  const solarForHour = (h: number) =>
+    Math.min(applianceCycleKWh, ((todayW[h] ?? 0) + (todayW[h + 1] ?? 0)) / 1000);
+  const nowSolarKWh = solarForHour(currentHour);
+
+  // 1. Kijk of er vandaag (t.e.m. 21:00) nog een duidelijk beter zonnevenster aankomt.
+  let bestSolarHour: number | null = null;
+  let bestSolarKWh = nowSolarKWh;
+  for (let h = currentHour + 1; h <= 16; h++) {
+    const kwh = solarForHour(h);
+    if (kwh > bestSolarKWh + 0.05) {
+      bestSolarKWh = kwh;
+      bestSolarHour = h;
+    }
+  }
+
+  let chosenHour: number | null = null;
+  let reason = '';
+
+  if (bestSolarHour !== null && bestSolarKWh - nowSolarKWh >= 0.25) {
+    chosenHour = bestSolarHour;
+    const estSave = Math.round(bestSolarKWh * spreadPerKWh * 100) / 100;
+    reason = `~${formatAmount(bestSolarKWh, 'kWh', 2)} zon (~${formatEuro(estSave)} voordeel)`;
+  } else if (peakBusyNow) {
+    chosenHour = Math.min(22, currentHour + 1);
+    reason = 'na dit piekkwartier';
+  } else if (cookingHourNow) {
+    chosenHour = 19;
+    reason = 'na de kookpiek';
+  } else if (carBusyNow && currentHour < 21) {
+    chosenHour = Math.min(22, currentHour + 2);
+    reason = 'buiten het thuisladen';
+  }
+
+  if (chosenHour === null || chosenHour <= currentHour) return null;
+
+  const delayHours = chosenHour - currentHour;
+  const hh = String(chosenHour).padStart(2, '0');
+  const hhEnd = String((chosenHour + 2) % 24).padStart(2, '0');
+  const expectedSolarKWh = Math.round(solarForHour(chosenHour) * 100) / 100;
+  const estimatedSaveEur = Math.round(expectedSolarKWh * spreadPerKWh * 100) / 100;
+
+  return {
+    action: 'delay',
+    delayHours,
+    startLabel: `${hh}:00`,
+    windowLabel: `${hh}:00–${hhEnd}:00`,
+    expectedSolarKWh,
+    estimatedSaveEur,
+    headline: `Uitstel-timer: +${delayHours}u (${hh}:00)`,
+    detail: reason,
+  };
+}
+
+/**
+ * Berekent het nachtelijke sluimerverbruik (basislast) uit 7 dagen uurlijks P1-vermogen (01:00–05:00),
+ * waarbij laadnachten (>= 900 W) automatisch worden uitgefilterd.
+ */
+export function computeBaseloadSummary(
+  nightMeanWatts: number[],
+  tariffs: EnergyTariffs = ENERGY_TARIFFS,
+): BaseloadSummary | null {
+  const quiet = nightMeanWatts.filter((w) => Number.isFinite(w) && w >= 15 && w < 900).sort((a, b) => a - b);
+  if (quiet.length < 3) return null;
+
+  // 25e percentiel geeft de echte rustige basislast zonder koelkast-/ketelpiekjes.
+  const idx = Math.floor((quiet.length - 1) * 0.25);
+  const watts = Math.max(10, Math.round(quiet[idx] / 5) * 5);
+  const annualKWh = Math.round((watts / 1000) * 8760);
+  const annualEur = Math.round(annualKWh * tariffs.importPerKWh * 100) / 100;
+  const monthlyEur = Math.round((annualEur / 12) * 100) / 100;
+  const rating: BaseloadSummary['rating'] = watts < 150 ? 'low' : watts <= 300 ? 'normal' : 'high';
+
+  return {
+    watts,
+    annualKWh,
+    annualEur,
+    monthlyEur,
+    sampleHours: quiet.length,
+    rating,
+  };
+}
+
+/**
+ * Groepeert 5-minuten P1-gemiddelden naar exacte Fluvius 15-minuten kwartieren (:00/:15/:30/:45)
+ * en geeft de top piekmomenten én hoogste dagpieken terug.
+ */
+export function computeQuarterPeaksFromFiveMin(
+  series: { start: number; mean?: number | null }[],
+  formatLabel: (tsMs: number) => string,
+  dayKeyFn: (tsMs: number) => string,
+  limit: number = 5,
+): { topPeaks: PeakEvent[]; dailyPeakByDate: Map<string, number> } {
+  const quarterBuckets = new Map<number, number[]>();
+  for (const entry of series) {
+    if (typeof entry.mean !== 'number' || !Number.isFinite(entry.mean)) continue;
+    const qStart = Math.floor(entry.start / 900_000) * 900_000;
+    const arr = quarterBuckets.get(qStart) ?? [];
+    // Teruglevering (negatief vermogen) compenseert geen afnamepiek bij Fluvius.
+    arr.push(Math.max(0, entry.mean));
+    quarterBuckets.set(qStart, arr);
+  }
+
+  const quarters: { tsMs: number; watts: number }[] = [];
+  const dailyPeakByDate = new Map<string, number>();
+
+  for (const [qStart, vals] of quarterBuckets.entries()) {
+    if (vals.length === 0) continue;
+    const avg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+    if (avg <= 0) continue;
+    quarters.push({ tsMs: qStart, watts: avg });
+    const dk = dayKeyFn(qStart);
+    const prev = dailyPeakByDate.get(dk) ?? 0;
+    if (avg > prev) dailyPeakByDate.set(dk, avg);
+  }
+
+  quarters.sort((a, b) => b.watts - a.watts);
+  const topPeaks: PeakEvent[] = quarters.slice(0, limit).map((q) => ({
+    ts: new Date(q.tsMs).toISOString(),
+    label: formatLabel(q.tsMs),
+    watts: q.watts,
+  }));
+
+  return { topPeaks, dailyPeakByDate };
 }
 
 export type AdviceLevel = 'good' | 'wait' | 'caution' | 'neutral';

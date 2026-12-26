@@ -20,6 +20,7 @@ import {
   getOfficialCregTariff,
   integrateEvChargingKWh,
   parseHomeWizardPeakTimestamp,
+  resolveCarChargingState,
   type EnergySnapshot,
 } from './shared.ts';
 
@@ -479,5 +480,12 @@ describe('ID.7 charging ETA, CREG split, EV kWh integration & battery ROI', () =
     assert.equal(q1Next.quarterKey, '2027-Q1');
     assert.equal(q1Next.rateEurPerKWh, 0.3616);
     assert.equal(q1Next.isExactMatch, true);
+  });
+
+  it('ignores stale AC charging state once home charging switched off', () => {
+    assert.equal(resolveCarChargingState(true, 'charge_type_ac', false, 46), false);
+    assert.equal(resolveCarChargingState(true, 'charge_type_ac', true, 46), true);
+    assert.equal(resolveCarChargingState(true, 'charge_type_dc', false, 30), true);
+    assert.equal(resolveCarChargingState(true, 'charge_type_ac', false, 10), true);
   });
 });

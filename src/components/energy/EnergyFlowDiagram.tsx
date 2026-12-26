@@ -543,7 +543,7 @@ export function EnergyFlowDiagram({ data, dark = false, variant = 'app' }: Energ
         </div>
 
         <div className="flex flex-col items-center gap-1.5">
-          {(data.carChargingHome || data.car?.charging) ? (
+          {carChargingAtHome ? (
             <div
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold tabular-nums ${
                 dark ? 'bg-sky-950/90 text-sky-300 border border-sky-700/60' : 'bg-sky-50 text-sky-800 border border-sky-200'
@@ -564,9 +564,11 @@ export function EnergyFlowDiagram({ data, dark = false, variant = 'app' }: Energ
               <span>🚗</span>
               <span>ID.7</span>
               <span className="font-semibold">{Math.round(data.car.socPercent)}%</span>
-              {data.car.rangeKm !== null && (
+              {data.car.charging ? (
+                <span className="hidden sm:inline">· laadt elders</span>
+              ) : data.car.rangeKm !== null ? (
                 <span className="hidden sm:inline">· {Math.round(data.car.rangeKm)} km</span>
-              )}
+              ) : null}
             </div>
           ) : null}
           <div className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${pillBg}`}>

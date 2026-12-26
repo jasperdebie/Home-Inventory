@@ -421,6 +421,24 @@ export function describeCarCharging(
   return { label: 'Niet aan het laden', tone: 'muted' };
 }
 
+/**
+ * Filtert verouderde VW EU Data Act laadstatussen (> 20 min oud op AC terwijl Thuisladen uitstaat),
+ * zodat de app na het uitpluggen niet blijft tonen dat de wagen nog laadt (ook niet als je kookt).
+ */
+export function resolveCarChargingState(
+  rawCharging: boolean,
+  chargeType: string | null,
+  carChargingHome: boolean,
+  minutesAgo: number | null,
+): boolean {
+  if (!rawCharging) return false;
+  if (carChargingHome) return true;
+  if (chargeType === 'charge_type_ac' && minutesAgo !== null && minutesAgo > 20) {
+    return false;
+  }
+  return true;
+}
+
 export function socBarColor(soc: number): string {
   if (soc <= 15) return 'bg-red-500';
   if (soc <= 40) return 'bg-amber-500';

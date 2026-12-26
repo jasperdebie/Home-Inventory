@@ -8,6 +8,7 @@ import {
   integrateEvChargingKWh,
   parseHomeWizardPeakTimestamp,
   RELOCK_BELOW_W,
+  resolveCarChargingState,
   SOLAR_CONFIG,
   UNLOCK_ABOVE_W,
   type AutomationStatus,
@@ -461,6 +462,10 @@ export async function GET() {
     const outdoorTempC =
       typeof weatherTemp === 'number' && Number.isFinite(weatherTemp) ? weatherTemp : value('carOutsideTempC');
 
+    const rawCarCharging = stateById.get(ENERGY_ENTITIES.carCharging) === 'on';
+    const carChargeType = rawState('carChargeType');
+    const carCharging = resolveCarChargingState(rawCarCharging, carChargeType, carChargingHome, carMinutesAgo);
+
     const car: CarSnapshot | null =
       carStatus !== null || carSoc !== null
         ? {
@@ -470,10 +475,10 @@ export async function GET() {
             energyKWh: value('carEnergyKWh'),
             capacityKWh: value('carCapacityKWh'),
             targetSocPercent: value('carTargetSoc'),
-            charging: stateById.get(ENERGY_ENTITIES.carCharging) === 'on',
-            chargePowerKw: value('carChargePowerKw'),
-            chargeState: rawState('carChargeState'),
-            chargeType: rawState('carChargeType'),
+            charging: carCharging,
+            chargePowerKw: carCharging ? value('carChargePowerKw') : 0,
+            chargeState: rawCarCharging && !carCharging ? 'charge_state_ready_for_charging' : rawState('carChargeState'),
+            chargeType: carChargeType,
             // In Home Assistant (device_class: lock) betekent 'off' vergrendeld en 'on' ontgrendeld.
             locked: carLockedRaw === null ? null : carLockedRaw === 'off',
             mileageKm: value('carMileageKm'),

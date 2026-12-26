@@ -20,7 +20,6 @@ import {
   computeCostSummary,
   computeDayStrategy,
   computeQuarterPeak,
-  computeSelfConsumption,
   DEFAULT_BATTERY_PURCHASE_EUR,
   DEFAULT_BATTERY_START_MONTH,
   describeBatteryPower,
@@ -33,7 +32,6 @@ import {
   formatPeakTimestamp,
   formatPower,
   formatSafePower,
-  formatTariff,
   getOfficialCregTariff,
   socBarColor,
   SOLAR_CONFIG,
@@ -218,7 +216,6 @@ export default function EnergyPage() {
   const costs = data ? computeCostSummary(data) : null;
   const strategy = data ? computeDayStrategy(data) : null;
   const currentHour = measuredAt ? measuredAt.getHours() : -1;
-  const selfConsumption = data ? computeSelfConsumption(data.pv.todayKWh, data.grid.exportTodayKWh) : null;
   const peakAtLabel = data ? formatPeakTimestamp(data.grid.peakMonthAt) : null;
   const activeMaxDischargeW =
     data?.battery.maxDischargeW !== null && data?.battery.maxDischargeW !== undefined
@@ -528,6 +525,13 @@ export default function EnergyPage() {
                 </p>
               </Card>
             </section>
+
+            <EnergyChartsSection
+              history={history}
+              loading={historyLoading}
+              error={historyError}
+              climate={data.climate}
+            />
 
             {costs && (
               <section className="space-y-2">
@@ -958,13 +962,6 @@ export default function EnergyPage() {
               </section>
             )}
 
-            <EnergyChartsSection
-              history={history}
-              loading={historyLoading}
-              error={historyError}
-              climate={data.climate}
-            />
-
             <EnergyMonthlySection
               battery={data.battery}
               history={history}
@@ -973,29 +970,6 @@ export default function EnergyPage() {
               onUpdateBatteryPurchaseEur={updateBatteryPriceEur}
               onUpdateBatteryStartMonth={updateBatteryStartMonth}
             />
-
-            <section className="space-y-2">
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">📅 Vandaag</h2>
-                <InfoButton infoKey="todayTotals" />
-              </div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <MetricCard
-                  label="Zon opgewekt"
-                  value={formatAmount(data.pv.todayKWh, 'kWh', 2)}
-                  sub={selfConsumption ? `${selfConsumption.percent}% zelf gebruikt` : undefined}
-                />
-                <MetricCard label="Afgenomen" value={formatAmount(data.grid.importTodayKWh, 'kWh')} />
-                <MetricCard label="Teruggeleverd" value={formatAmount(data.grid.exportTodayKWh, 'kWh')} />
-                <MetricCard label="Batterij geladen" value={formatAmount(data.battery.chargedTodayKWh, 'kWh')} />
-                <MetricCard label="Batterij ontladen" value={formatAmount(data.battery.dischargedTodayKWh, 'kWh')} />
-                <MetricCard
-                  label="Gas"
-                  value={formatAmount(data.gas.todayM3, 'm³', 2)}
-                  sub={formatTariff(data.grid.tariff)}
-                />
-              </div>
-            </section>
 
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">

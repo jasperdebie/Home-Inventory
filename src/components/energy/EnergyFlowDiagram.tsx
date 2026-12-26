@@ -535,6 +535,11 @@ export function EnergyFlowDiagram({ data, dark = false, variant = 'app' }: Energ
             {grid.powerW === null ? '–' : formatPower(grid.powerW)}
           </div>
           <div className={`text-xs sm:text-sm ${muted}`}>{gridLabelShort}</div>
+          {(grid.importTodayKWh !== null || grid.exportTodayKWh !== null) && (
+            <div className={`mt-0.5 text-[11px] tabular-nums sm:text-xs ${subtle}`}>
+              ↓ {formatAmount(grid.importTodayKWh, 'kWh')} · ↑ {formatAmount(grid.exportTodayKWh, 'kWh')}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col items-center gap-1.5">
@@ -579,6 +584,11 @@ export function EnergyFlowDiagram({ data, dark = false, variant = 'app' }: Energ
             {battery.powerW === null ? '–' : formatPower(battery.powerW)}
           </div>
           <div className={`text-xs sm:text-sm ${muted}`}>{batLabelShort}</div>
+          {(battery.chargedTodayKWh !== null || battery.dischargedTodayKWh !== null) && (
+            <div className={`mt-0.5 text-[11px] tabular-nums sm:text-xs ${subtle}`}>
+              +{formatAmount(battery.chargedTodayKWh, 'kWh')} · −{formatAmount(battery.dischargedTodayKWh, 'kWh')}
+            </div>
+          )}
         </div>
       </div>
     </div>

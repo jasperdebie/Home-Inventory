@@ -44,8 +44,8 @@ export function EnergyFlowDiagram({ data, dark = false, variant = 'app' }: Energ
   const batDischarging = battery.powerW !== null && batWatts > IDLE_THRESHOLD_W;
 
   const showCar = data.car !== null || data.carChargingHome;
-  const carChargingAtHome =
-    data.carChargingHome || (data.car?.charging === true && data.car.chargeType === 'charge_type_ac' && gridWatts > 1200);
+  // Alleen tonen als thuisladen wanneer de schakelaar echt aanstaat (handmatig of via verse VW-check in HA).
+  const carChargingAtHome = data.carChargingHome;
   const carWatts =
     data.car?.charging && data.car.chargePowerKw !== null && data.car.chargePowerKw > 0.1
       ? Math.round(data.car.chargePowerKw * 1000)

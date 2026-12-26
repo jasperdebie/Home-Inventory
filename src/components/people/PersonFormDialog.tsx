@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { HouseholdPicker } from '@/components/people/HouseholdPicker';
 import type { Household, PersonGroup } from '@/lib/people/shared';
 
 interface Props {
@@ -51,15 +52,16 @@ export function PersonFormDialog({ open, groups, households, onClose, onSubmit }
           </select>
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Huishouden (optioneel)</label>
-          <select value={householdId} onChange={(e) => setHouseholdId(e.target.value)} className={selectClass}>
-            <option value="">Geen huishouden</option>
-            {households.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.name}
-              </option>
-            ))}
-          </select>
+          <label htmlFor="new-person-household" className="block text-sm font-medium text-gray-700 mb-1">
+            Huishouden (optioneel)
+          </label>
+          <HouseholdPicker
+            id="new-person-household"
+            households={households}
+            value={householdId || null}
+            onChange={(id) => setHouseholdId(id ?? '')}
+            inlineList
+          />
         </div>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>

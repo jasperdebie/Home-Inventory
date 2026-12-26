@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { HouseholdFormDialog } from '@/components/people/HouseholdFormDialog';
+import { HouseholdPicker } from '@/components/people/HouseholdPicker';
 import {
   formatAddress, hasAddress, mapsRouteUrl,
   type Household, type HouseholdInput, type Housemate,
@@ -35,19 +36,13 @@ export function HouseholdSection({
         Huishouden
       </label>
       <div className="flex gap-2">
-        <select
+        <HouseholdPicker
           id="household-select"
-          value={household?.id ?? ''}
-          onChange={(e) => onSelect(e.target.value || null)}
-          className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-gray-900"
-        >
-          <option value="">Geen huishouden</option>
-          {households.map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.name}
-            </option>
-          ))}
-        </select>
+          households={households}
+          value={household?.id ?? null}
+          onChange={onSelect}
+          className="min-w-0 flex-1"
+        />
         <Button type="button" variant="secondary" size="sm" onClick={() => setDialog('new')}>
           + Nieuw huishouden
         </Button>

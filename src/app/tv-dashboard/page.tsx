@@ -13,6 +13,7 @@ import { buildUpcoming, daysUntil, toDateKey, type UpcomingEntry } from '@/lib/p
 import { relativeDayLabel } from '@/components/people/UpcomingList';
 import { useEnergy } from '@/lib/hooks/useEnergy';
 import { EnergyScreen } from '@/components/tv-dashboard/EnergyScreen';
+import { formatAmount } from '@/lib/energy/shared';
 
 const EXPIRY_WINDOW_DAYS = 7;
 const UPCOMING_WINDOW_DAYS = 30;
@@ -287,7 +288,9 @@ function Dashboard({ now }: { now: Date }) {
   const [themeMode, setThemeMode] = useState<ThemeMode>(loadThemeMode);
   const [wakeUntil, setWakeUntil] = useState(0);
   const touchStartX = useRef<number | null>(null);
-  const { data: energy, error: energyError } = useEnergy(screen === ENERGY_SCREEN);
+  const { data: energy, error: energyError } = useEnergy(screen === 0 || screen === ENERGY_SCREEN);
+  const indoorTempC = energy?.climate.indoorTempC ?? null;
+  const carOutdoorTempC = energy?.car?.outsideTempC ?? energy?.climate.outdoorTempC ?? null;
 
   useEffect(() => {
     const refresh = setInterval(() => {
@@ -403,13 +406,38 @@ function Dashboard({ now }: { now: Date }) {
         style={{ transform: `translate(${shiftX}px, ${shiftY}px)` }}
       >
         <header className="flex items-end justify-between px-8 pt-6 pb-4">
-          <div>
-            <div className="text-6xl font-light tabular-nums tracking-tight">
-              {now.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}
+          <div className="flex flex-wrap items-end gap-6">
+            <div>
+              <div className="text-6xl font-light tabular-nums tracking-tight">
+                {now.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}
+              </div>
+              <div className={`mt-1 text-xl capitalize ${t.muted}`}>
+                {now.toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' })}
+              </div>
             </div>
-            <div className={`mt-1 text-xl capitalize ${t.muted}`}>
-              {now.toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' })}
-            </div>
+            {screen === 0 && (indoorTempC !== null || carOutdoorTempC !== null) && (
+              <div className={`mb-1 flex items-center gap-5 rounded-2xl px-5 py-3 ${t.cardPlain}`}>
+                {indoorTempC !== null && (
+                  <div className="flex items-baseline gap-2">
+                    <span className={`text-base ${t.muted}`}>🏠 Binnen</span>
+                    <span className={`text-3xl font-light tabular-nums ${t.strong}`}>
+                      {formatAmount(indoorTempC, '°C', 1)}
+                    </span>
+                  </div>
+                )}
+                {indoorTempC !== null && carOutdoorTempC !== null && (
+                  <div className={`h-7 w-px ${useLight ? 'bg-stone-200' : 'bg-neutral-800'}`} />
+                )}
+                {carOutdoorTempC !== null && (
+                  <div className="flex items-baseline gap-2">
+                    <span className={`text-base ${t.muted}`}>🚗 Buiten</span>
+                    <span className={`text-3xl font-light tabular-nums ${t.strong}`}>
+                      {formatAmount(carOutdoorTempC, '°C', 1)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <div className="flex flex-col items-end gap-3">
             <button

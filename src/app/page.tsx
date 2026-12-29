@@ -16,6 +16,12 @@ const APPS = [
     h: 'text-sky-900', p: 'text-sky-700',
   },
   {
+    href: '/restaurants', icon: '🍷', title: 'Restaurants',
+    text: 'Verlanglijst, bezochte restaurants, scores en foto’s van gerechten.',
+    tile: 'border-pink-200 bg-pink-50 hover:bg-pink-100 hover:border-pink-300',
+    h: 'text-pink-900', p: 'text-pink-700',
+  },
+  {
     href: '/home-inventory', icon: '🏠', title: 'Home Inventory',
     text: 'Open your current inventory app.',
     tile: 'border-blue-200 bg-blue-50 hover:bg-blue-100 hover:border-blue-300',

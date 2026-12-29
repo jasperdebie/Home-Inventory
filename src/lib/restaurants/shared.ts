@@ -1,0 +1,185 @@
+// Gedeelde types en pure logica voor de module "Restaurants".
+// Geen @/-imports en geen 'use client': API-routes, componenten én node:test laden dit bestand.
+import { formatLongDate, isDateKey, todayKey } from '../tasks/shared.ts';
+
+export { formatLongDate, isDateKey, todayKey };
+
+export type RestaurantStatus = 'wishlist' | 'visited';
+export type EatenBy = 'person_1' | 'person_2' | 'shared';
+export type PriceRange = 1 | 2 | 3 | 4;
+
+export interface RestaurantDish {
+  id?: string;
+  name: string;
+  eaten_by: EatenBy | null;
+  photo_url: string | null;
+  notes: string | null;
+}
+
+export interface RestaurantVisit {
+  id: string;
+  restaurant_id: string;
+  visit_date: string;
+  notes: string | null;
+  created_at: string;
+  dishes: RestaurantDish[];
+}
+
+export interface Restaurant {
+  id: string;
+  name: string;
+  status: RestaurantStatus;
+  city: string | null;
+  cuisine: string | null;
+  price_range: PriceRange | null;
+  website: string | null;
+  notes: string | null;
+  score_person_1: number | null;
+  score_person_2: number | null;
+  created_at: string;
+  visits: RestaurantVisit[];
+}
+
+export const RESTAURANT_DRIVE_FOLDER_ENV = 'GOOGLE_DRIVE_RESTAURANTS_FOLDER_ID';
+export const RESTAURANT_DRIVE_URL_PREFIX = '/api/restaurant-files/';
+export const RESTAURANT_DRIVE_FILE_PATTERN = /^([A-Za-z0-9_-]{10,100})\.webp$/;
+export const MAX_DISHES_PER_VISIT = 30;
+
+export const DEFAULT_CUISINE_SUGGESTIONS = [
+  'Italiaans',
+  'Belgisch',
+  'Brasserie',
+  'Frans',
+  'Aziatisch',
+  'Japans',
+  'Thais',
+  'Tapas',
+  'Grieks',
+  'Indisch',
+  'Mexicaans',
+  'Burgers',
+  'Vis & zeevruchten',
+  'Fine dining',
+  'Brunch & koffie',
+];
+
+export const PRICE_RANGE_OPTIONS: { value: PriceRange; label: string; hint: string }[] = [
+  { value: 1, label: '€', hint: 'Budget' },
+  { value: 2, label: '€€', hint: 'Gemiddeld' },
+  { value: 3, label: '€€€', hint: 'Uitgebreid' },
+  { value: 4, label: '€€€€', hint: 'Fine dining' },
+];
+
+export function isValidRestaurantPhotoUrl(url: unknown): url is string {
+  if (typeof url !== 'string') return false;
+  if (!url.startsWith(RESTAURANT_DRIVE_URL_PREFIX)) return false;
+  return RESTAURANT_DRIVE_FILE_PATTERN.test(url.slice(RESTAURANT_DRIVE_URL_PREFIX.length));
+}
+
+export function extractRestaurantDriveFileId(url: string | null | undefined): string | null {
+  if (!url || !url.startsWith(RESTAURANT_DRIVE_URL_PREFIX)) return null;
+  const match = RESTAURANT_DRIVE_FILE_PATTERN.exec(url.slice(RESTAURANT_DRIVE_URL_PREFIX.length));
+  return match ? match[1] : null;
+}
+
+/** Gemiddelde score op 10 (afgerond op 1 decimaal). Als enkel één persoon scoorde, geven we die score terug. */
+export function averageScore(score1: number | null, score2: number | null): number | null {
+  const has1 = typeof score1 === 'number' && Number.isFinite(score1);
+  const has2 = typeof score2 === 'number' && Number.isFinite(score2);
+  if (!has1 && !has2) return null;
+  if (has1 && !has2) return Math.round(score1 * 10) / 10;
+  if (!has1 && has2) return Math.round(score2 * 10) / 10;
+  return Math.round(((score1! + score2!) / 2) * 10) / 10;
+}
+
+export function formatScore(score: number | null): string {
+  if (score === null || !Number.isFinite(score)) return '–';
+  const rounded = Math.round(score * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1).replace('.', ',');
+}
+
+export function priceRangeLabel(priceRange: PriceRange | null): string | null {
+  if (!priceRange) return null;
+  return '€'.repeat(priceRange);
+}
+
+/** Bouwt een Google Maps-zoeklink op basis van naam en stad. */
+export function googleMapsUrl(name: string, city: string | null): string {
+  const query = [name.trim(), city?.trim()].filter(Boolean).join(', ');
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
+/** Geeft de recentste gerechtfoto van een restaurant terug als preview. */
+export function latestPhotoUrl(restaurant: Restaurant): string | null {
+  for (const visit of restaurant.visits) {
+    for (const dish of visit.dishes) {
+      if (dish.photo_url) return dish.photo_url;
+    }
+  }
+  return null;
+}
+
+export function lastVisitDate(restaurant: Restaurant): string | null {
+  if (restaurant.visits.length === 0) return null;
+  return restaurant.visits.reduce(
+    (latest, v) => (v.visit_date > latest ? v.visit_date : latest),
+    restaurant.visits[0].visit_date,
+  );
+}
+
+export function totalDishCount(restaurant: Restaurant): number {
+  return restaurant.visits.reduce((sum, v) => sum + v.dishes.length, 0);
+}
+
+export type RestaurantSort = 'score_desc' | 'visited_desc' | 'newest' | 'name_asc';
+
+export function sortRestaurants(list: Restaurant[], sort: RestaurantSort): Restaurant[] {
+  const copy = [...list];
+  if (sort === 'name_asc') {
+    return copy.sort((a, b) => a.name.localeCompare(b.name, 'nl-BE'));
+  }
+  if (sort === 'newest') {
+    return copy.sort((a, b) => b.created_at.localeCompare(a.created_at) || a.name.localeCompare(b.name, 'nl-BE'));
+  }
+  if (sort === 'visited_desc') {
+    return copy.sort((a, b) => {
+      const da = lastVisitDate(a);
+      const db = lastVisitDate(b);
+      if (da !== db) {
+        if (!da) return 1;
+        if (!db) return -1;
+        return db.localeCompare(da);
+      }
+      return a.name.localeCompare(b.name, 'nl-BE');
+    });
+  }
+  // score_desc: hoogste gemiddelde score eerst; zonder score achteraan.
+  return copy.sort((a, b) => {
+    const sa = averageScore(a.score_person_1, a.score_person_2);
+    const sb = averageScore(b.score_person_1, b.score_person_2);
+    if (sa !== sb) {
+      if (sa === null) return 1;
+      if (sb === null) return -1;
+      return sb - sa;
+    }
+    return a.name.localeCompare(b.name, 'nl-BE');
+  });
+}
+
+/** Zoekt in naam, stad, keukentype, notities en alle gegeten gerechten. */
+export function matchesSearch(restaurant: Restaurant, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  if (restaurant.name.toLowerCase().includes(q)) return true;
+  if ((restaurant.city ?? '').toLowerCase().includes(q)) return true;
+  if ((restaurant.cuisine ?? '').toLowerCase().includes(q)) return true;
+  if ((restaurant.notes ?? '').toLowerCase().includes(q)) return true;
+  for (const visit of restaurant.visits) {
+    if ((visit.notes ?? '').toLowerCase().includes(q)) return true;
+    for (const dish of visit.dishes) {
+      if (dish.name.toLowerCase().includes(q)) return true;
+      if ((dish.notes ?? '').toLowerCase().includes(q)) return true;
+    }
+  }
+  return false;
+}

@@ -12,12 +12,12 @@ function env(name: string): string {
   return value;
 }
 
-export function isDriveConfigured(): boolean {
+export function isDriveConfigured(folderEnvVar = 'GOOGLE_DRIVE_FOLDER_ID'): boolean {
   return Boolean(
     process.env.GOOGLE_DRIVE_CLIENT_ID &&
       process.env.GOOGLE_DRIVE_CLIENT_SECRET &&
       process.env.GOOGLE_DRIVE_REFRESH_TOKEN &&
-      process.env.GOOGLE_DRIVE_FOLDER_ID,
+      process.env[folderEnvVar],
   );
 }
 
@@ -41,11 +41,17 @@ async function accessToken(): Promise<string> {
   return cached.token;
 }
 
-/** Bewaart een bestand in de Drive-map en geeft het Drive-bestands-ID terug. */
-export async function uploadToDrive(name: string, mimeType: string, data: Buffer): Promise<string> {
+/** Bewaart een bestand in de opgegeven Drive-map (standaard GOOGLE_DRIVE_FOLDER_ID) en geeft het Drive-bestands-ID terug. */
+export async function uploadToDrive(
+  name: string,
+  mimeType: string,
+  data: Buffer,
+  folderId?: string,
+): Promise<string> {
   const token = await accessToken();
+  const targetFolderId = folderId ?? env('GOOGLE_DRIVE_FOLDER_ID');
   const boundary = `inv${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
-  const metadata = JSON.stringify({ name, parents: [env('GOOGLE_DRIVE_FOLDER_ID')] });
+  const metadata = JSON.stringify({ name, parents: [targetFolderId] });
   const body = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n`),
     Buffer.from(`--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`),

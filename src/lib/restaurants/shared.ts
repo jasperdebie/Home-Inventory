@@ -14,6 +14,7 @@ export interface RestaurantDish {
   eaten_by: EatenBy | null;
   photo_url: string | null;
   notes: string | null;
+  price_eur: number | null;
 }
 
 export interface RestaurantVisit {
@@ -47,6 +48,7 @@ export const MAX_DISHES_PER_VISIT = 30;
 
 export const DEFAULT_CUISINE_SUGGESTIONS = [
   'Italiaans',
+  'Pizzeria',
   'Belgisch',
   'Bistro',
   'Brasserie',
@@ -55,16 +57,30 @@ export const DEFAULT_CUISINE_SUGGESTIONS = [
   'Frans',
   'Aziatisch',
   'Japans',
+  'Sushi',
+  'Ramen',
+  'Chinees',
   'Thais',
+  'Vietnamees',
+  'Koreaans',
   'Tapas',
+  'Spaans',
   'Grieks',
   'Indisch',
+  'Libanees / Midden-Oosters',
   'Mexicaans',
   'Burgers',
+  'Steakhouse / Grill',
   'Vis & zeevruchten',
+  'Foodsharing',
+  'Streetfood',
   'Fine dining',
+  'Wijnbar',
+  'Lunch / Broodjes',
   'Brunch & koffie',
   'Tearoom',
+  'IJssalon',
+  'Veggie',
 ];
 
 export const PRICE_RANGE_OPTIONS: { value: PriceRange; label: string; shortHint: string; hint: string }[] = [
@@ -110,6 +126,24 @@ export function priceRangeLabel(priceRange: PriceRange | null): string | null {
 export function priceRangeHint(priceRange: PriceRange | null): string | null {
   if (!priceRange) return null;
   return PRICE_RANGE_OPTIONS.find((o) => o.value === priceRange)?.hint ?? null;
+}
+
+export function formatDishPrice(priceEur: number | null | undefined): string | null {
+  if (priceEur === null || priceEur === undefined || !Number.isFinite(priceEur)) return null;
+  return `€ ${priceEur.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** Som van de ingevulde gerechtprijzen van een bezoek, of null als geen enkel gerecht een prijs heeft. */
+export function visitTotalPrice(dishes: RestaurantDish[]): number | null {
+  let sum = 0;
+  let any = false;
+  for (const d of dishes) {
+    if (typeof d.price_eur === 'number' && Number.isFinite(d.price_eur)) {
+      sum += d.price_eur;
+      any = true;
+    }
+  }
+  return any ? Math.round(sum * 100) / 100 : null;
 }
 
 /** Splitst de opgeslagen keuken-string (bv. "Belgisch, Bistro") in unieke keukentypes. */

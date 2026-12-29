@@ -31,7 +31,8 @@ function restaurantColumns() {
                     'name', d.name,
                     'eaten_by', d.eaten_by,
                     'photo_url', d.photo_url,
-                    'notes', d.notes
+                    'notes', d.notes,
+                    'price_eur', d.price_eur::float8
                   )
                   ORDER BY d.sort_order, d.created_at
                 )
@@ -88,9 +89,10 @@ export async function replaceVisitDishes(
     eaten_by: d.eaten_by,
     photo_url: d.photo_url,
     notes: d.notes,
+    price_eur: d.price_eur,
     sort_order: i,
   }));
-  await tx`INSERT INTO restaurant_dishes ${tx(rows, 'visit_id', 'name', 'eaten_by', 'photo_url', 'notes', 'sort_order')}`;
+  await tx`INSERT INTO restaurant_dishes ${tx(rows, 'visit_id', 'name', 'eaten_by', 'photo_url', 'notes', 'price_eur', 'sort_order')}`;
 }
 
 /** Verwijdert restaurant-foto's uit Google Drive; pas oproepen nadat de databasewijziging gelukt is. */

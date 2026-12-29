@@ -4,6 +4,7 @@ import {
   averageScore,
   extractRestaurantDriveFileId,
   formatCuisines,
+  formatDishPrice,
   formatScore,
   googleMapsUrl,
   isValidRestaurantPhotoUrl,
@@ -11,6 +12,7 @@ import {
   matchesSearch,
   parseCuisines,
   sortRestaurants,
+  visitTotalPrice,
   type Restaurant,
 } from './shared.ts';
 import {
@@ -47,6 +49,7 @@ function sampleRestaurant(overrides: Partial<Restaurant> = {}): Restaurant {
             eaten_by: 'person_1',
             photo_url: '/api/restaurant-files/1AbCdEfGhIjKlMnOpQrStUv.webp',
             notes: 'Top!',
+            price_eur: 24.5,
           },
         ],
       },
@@ -150,10 +153,31 @@ test('parseVisitInput & applyVisitPatch validate dishes and detect removed Drive
         eaten_by: 'shared',
         photo_url: '/api/restaurant-files/9ZyXwVuTsRqPoNmLkJiHgFe.webp',
         notes: 'Huisgemaakt',
+        price_eur: '9,50',
       },
     ],
   });
   assert.equal(validVisit.ok, true);
+  if (validVisit.ok) {
+    assert.equal(validVisit.value.dishes[0].price_eur, 9.5);
+  }
+
+  const badPrice = parseVisitInput({
+    visit_date: '2026-12-29',
+    dishes: [{ name: 'Tiramisu', price_eur: -3 }],
+  });
+  assert.equal(badPrice.ok, false);
+
+  assert.equal(formatDishPrice(18.5), '€ 18,50');
+  assert.equal(formatDishPrice(null), null);
+  assert.equal(
+    visitTotalPrice([
+      { name: 'A', eaten_by: null, photo_url: null, notes: null, price_eur: 18.5 },
+      { name: 'B', eaten_by: null, photo_url: null, notes: null, price_eur: 9 },
+      { name: 'C', eaten_by: null, photo_url: null, notes: null, price_eur: null },
+    ]),
+    27.5,
+  );
 
   const badPhoto = parseVisitInput({
     visit_date: '2026-12-29',

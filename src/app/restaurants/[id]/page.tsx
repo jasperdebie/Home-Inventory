@@ -13,11 +13,13 @@ import { VisitFormDialog } from '@/components/restaurants/VisitFormDialog';
 import { readRestaurantNames, type RestaurantNames } from '@/lib/restaurants/client';
 import {
   averageScore,
+  formatDishPrice,
   formatLongDate,
   formatScore,
   googleMapsUrl,
   priceRangeHint,
   priceRangeLabel,
+  visitTotalPrice,
   type EatenBy,
   type RestaurantVisit,
 } from '@/lib/restaurants/shared';
@@ -281,11 +283,20 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
             </Card>
           ) : (
             <div className="space-y-4">
-              {restaurant.visits.map((visit) => (
+              {restaurant.visits.map((visit) => {
+                const visitTotal = visitTotalPrice(visit.dishes);
+                return (
                 <Card key={visit.id} className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-bold text-gray-900">📅 {formatLongDate(visit.visit_date)}</p>
+                      <p className="font-bold text-gray-900">
+                        📅 {formatLongDate(visit.visit_date)}
+                        {visitTotal !== null && (
+                          <span className="ml-2 text-xs font-semibold text-pink-700 tabular-nums">
+                            · {formatDishPrice(visitTotal)}
+                          </span>
+                        )}
+                      </p>
                       {visit.notes && <p className="text-sm text-gray-600 mt-0.5">{visit.notes}</p>}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -315,6 +326,7 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {visit.dishes.map((dish, idx) => {
                         const who = eatenByLabel(dish.eaten_by, names);
+                        const dishPrice = formatDishPrice(dish.price_eur);
                         return (
                           <div
                             key={dish.id ?? `${visit.id}-${idx}`}
@@ -337,11 +349,18 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
                             <div className="p-3 space-y-1">
                               <div className="flex items-start justify-between gap-2">
                                 <p className="font-semibold text-sm text-gray-900">{dish.name}</p>
-                                {who && (
-                                  <span className="shrink-0 rounded-full bg-pink-100 px-2 py-0.5 text-[11px] font-medium text-pink-900">
-                                    {who}
-                                  </span>
-                                )}
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {dishPrice && (
+                                    <span className="rounded-full bg-white border border-gray-200 px-2 py-0.5 text-[11px] font-semibold text-gray-800 tabular-nums">
+                                      {dishPrice}
+                                    </span>
+                                  )}
+                                  {who && (
+                                    <span className="rounded-full bg-pink-100 px-2 py-0.5 text-[11px] font-medium text-pink-900">
+                                      {who}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                               {dish.notes && <p className="text-xs text-gray-600">{dish.notes}</p>}
                             </div>
@@ -351,7 +370,8 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
                     </div>
                   )}
                 </Card>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

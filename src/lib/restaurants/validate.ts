@@ -167,6 +167,16 @@ function parseEatenBy(value: unknown): Result<EatenBy | null> {
   return fail('Ongeldige waarde voor wie het gerecht at');
 }
 
+function parseDishPrice(value: unknown): Result<number | null> {
+  if (value === null || value === undefined || value === '') return { ok: true, value: null };
+  const raw = typeof value === 'string' ? value.trim().replace(',', '.') : value;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0 || n > 9999.99) {
+    return fail('Prijs van een gerecht moet tussen €0 en €9999,99 liggen');
+  }
+  return { ok: true, value: Math.round(n * 100) / 100 };
+}
+
 function parseDishes(value: unknown): Result<RestaurantDish[]> {
   if (value === undefined || value === null) return { ok: true, value: [] };
   if (!Array.isArray(value)) return fail('Ongeldige gerechtenlijst');
@@ -185,6 +195,9 @@ function parseDishes(value: unknown): Result<RestaurantDish[]> {
     const eatenBy = parseEatenBy(d.eaten_by);
     if (!eatenBy.ok) return eatenBy;
 
+    const priceEur = parseDishPrice(d.price_eur);
+    if (!priceEur.ok) return priceEur;
+
     let photoUrl: string | null = null;
     if (d.photo_url !== null && d.photo_url !== undefined && d.photo_url !== '') {
       if (!isValidRestaurantPhotoUrl(d.photo_url)) {
@@ -198,6 +211,7 @@ function parseDishes(value: unknown): Result<RestaurantDish[]> {
       eaten_by: eatenBy.value,
       photo_url: photoUrl,
       notes: parseOptionalText(d.notes, 500),
+      price_eur: priceEur.value,
     });
   }
   return { ok: true, value: dishes };

@@ -17,6 +17,7 @@ interface DraftDish {
   eaten_by: EatenBy | null;
   photo_url: string | null;
   notes: string;
+  price_eur: string;
   uploading: boolean;
 }
 
@@ -34,6 +35,7 @@ function makeEmptyDish(seed: number): DraftDish {
     eaten_by: null,
     photo_url: null,
     notes: '',
+    price_eur: '',
     uploading: false,
   };
 }
@@ -49,6 +51,7 @@ export function VisitFormDialog({ initial, names, onClose, onSave }: Props) {
         eaten_by: d.eaten_by,
         photo_url: d.photo_url,
         notes: d.notes ?? '',
+        price_eur: d.price_eur != null ? String(d.price_eur) : '',
         uploading: false,
       }));
     }
@@ -87,19 +90,30 @@ export function VisitFormDialog({ initial, names, onClose, onSave }: Props) {
     const filledDishes: RestaurantDish[] = [];
     for (const d of dishes) {
       const trimmed = d.name.trim();
+      const priceText = d.price_eur.trim().replace(',', '.');
       if (!trimmed) {
-        // Sla volledig lege rijen over, maar waarschuw als er wel een foto of notitie staat zonder naam.
-        if (d.photo_url || d.notes.trim()) {
-          setError('Geef elk gerecht met een foto of notitie ook een naam');
+        // Sla volledig lege rijen over, maar waarschuw als er wel een foto, prijs of notitie staat zonder naam.
+        if (d.photo_url || d.notes.trim() || priceText) {
+          setError('Geef elk gerecht met een foto, prijs of notitie ook een naam');
           return;
         }
         continue;
+      }
+      let priceNum: number | null = null;
+      if (priceText) {
+        const n = Number(priceText);
+        if (!Number.isFinite(n) || n < 0 || n > 9999.99) {
+          setError(`Ongeldige prijs bij "${trimmed}"`);
+          return;
+        }
+        priceNum = Math.round(n * 100) / 100;
       }
       filledDishes.push({
         name: trimmed,
         eaten_by: d.eaten_by,
         photo_url: d.photo_url,
         notes: d.notes.trim() || null,
+        price_eur: priceNum,
       });
     }
 
@@ -201,13 +215,31 @@ export function VisitFormDialog({ initial, names, onClose, onSave }: Props) {
                       </button>
                     </div>
 
-                    <input
-                      type="text"
-                      value={dish.name}
-                      onChange={(e) => updateDish(dish.localId, { name: e.target.value })}
-                      placeholder="Naam van het gerecht (bv. Pasta vongole, Tiramisu…)"
-                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-pink-500 focus:outline-none"
-                    />
+                    <div className="grid grid-cols-[1fr_110px] gap-2">
+                      <input
+                        type="text"
+                        value={dish.name}
+                        onChange={(e) => updateDish(dish.localId, { name: e.target.value })}
+                        placeholder="Naam van het gerecht (bv. Pasta vongole…)"
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-pink-500 focus:outline-none"
+                      />
+                      <div className="relative">
+                        <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">
+                          €
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="9999.99"
+                          step="0.01"
+                          value={dish.price_eur}
+                          onChange={(e) => updateDish(dish.localId, { price_eur: e.target.value })}
+                          placeholder="Prijs"
+                          aria-label="Prijs in euro"
+                          className="w-full rounded-lg border border-gray-300 bg-white pl-6 pr-2 py-2 text-sm text-gray-900 focus:border-pink-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
 
                     {/* Wie at dit? */}
                     <div className="flex flex-wrap items-center gap-1.5">

@@ -16,6 +16,7 @@ import {
   formatLongDate,
   formatScore,
   googleMapsUrl,
+  priceRangeHint,
   priceRangeLabel,
   type EatenBy,
   type RestaurantVisit,
@@ -76,6 +77,7 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
 
   const avg = averageScore(restaurant.score_person_1, restaurant.score_person_2);
   const price = priceRangeLabel(restaurant.price_range);
+  const priceTip = priceRangeHint(restaurant.price_range);
   const mapsHref = googleMapsUrl(restaurant.name, restaurant.city);
 
   const toggleStatus = async () => {
@@ -139,7 +141,20 @@ export default function RestaurantDetailPage({ params }: { params: Promise<{ id:
             <div className="min-w-0">
               <h1 className="truncate text-2xl font-bold text-pink-950">{restaurant.name}</h1>
               <p className="text-xs text-gray-500 truncate">
-                {[restaurant.city, restaurant.cuisine, price].filter(Boolean).join(' · ') || 'Restaurant'}
+                {[restaurant.city, restaurant.cuisine].filter(Boolean).join(' · ')}
+                {price && (
+                  <>
+                    {restaurant.city || restaurant.cuisine ? ' · ' : ''}
+                    <span
+                      title={priceTip ?? undefined}
+                      className="cursor-help underline decoration-dotted decoration-gray-400 underline-offset-2"
+                    >
+                      {price}
+                    </span>
+                    {priceTip ? <span className="text-gray-400"> ({priceTip})</span> : null}
+                  </>
+                )}
+                {!restaurant.city && !restaurant.cuisine && !price ? 'Restaurant' : null}
               </p>
             </div>
           </div>

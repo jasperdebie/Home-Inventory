@@ -20,6 +20,7 @@ import {
   lastVisitDate,
   latestPhotoUrl,
   matchesSearch,
+  priceRangeHint,
   priceRangeLabel,
   sortRestaurants,
   totalDishCount,
@@ -280,6 +281,7 @@ export default function RestaurantsPage() {
               const lastDate = lastVisitDate(r);
               const dishCount = totalDishCount(r);
               const price = priceRangeLabel(r.price_range);
+              const priceTip = priceRangeHint(r.price_range);
 
               return (
                 <Link key={r.id} href={`/restaurants/${r.id}`} className="block group">
@@ -303,7 +305,19 @@ export default function RestaurantsPage() {
                               {r.name}
                             </h2>
                             <p className="text-xs text-gray-500 truncate">
-                              {[r.city, r.cuisine, price].filter(Boolean).join(' · ') || 'Geen details'}
+                              {[r.city, r.cuisine].filter(Boolean).join(' · ')}
+                              {price && (
+                                <>
+                                  {r.city || r.cuisine ? ' · ' : ''}
+                                  <span
+                                    title={priceTip ?? undefined}
+                                    className="cursor-help underline decoration-dotted decoration-gray-300 underline-offset-2"
+                                  >
+                                    {price}
+                                  </span>
+                                </>
+                              )}
+                              {!r.city && !r.cuisine && !price ? 'Geen details' : null}
                             </p>
                           </div>
 

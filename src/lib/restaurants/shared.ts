@@ -49,6 +49,8 @@ export const DEFAULT_CUISINE_SUGGESTIONS = [
   'Italiaans',
   'Belgisch',
   'Brasserie',
+  'Bruine café',
+  'Frituur',
   'Frans',
   'Aziatisch',
   'Japans',
@@ -63,11 +65,11 @@ export const DEFAULT_CUISINE_SUGGESTIONS = [
   'Brunch & koffie',
 ];
 
-export const PRICE_RANGE_OPTIONS: { value: PriceRange; label: string; hint: string }[] = [
-  { value: 1, label: '€', hint: 'Budget' },
-  { value: 2, label: '€€', hint: 'Gemiddeld' },
-  { value: 3, label: '€€€', hint: 'Uitgebreid' },
-  { value: 4, label: '€€€€', hint: 'Fine dining' },
+export const PRICE_RANGE_OPTIONS: { value: PriceRange; label: string; shortHint: string; hint: string }[] = [
+  { value: 1, label: '€', shortHint: '< €20 p.p.', hint: 'Onder €20 per persoon' },
+  { value: 2, label: '€€', shortHint: '€20–€30 p.p.', hint: '€20 – €30 per persoon' },
+  { value: 3, label: '€€€', shortHint: '€30–€50 p.p.', hint: '€30 – €50 per persoon' },
+  { value: 4, label: '€€€€', shortHint: '€50+ p.p.', hint: '€50+ per persoon' },
 ];
 
 export function isValidRestaurantPhotoUrl(url: unknown): url is string {
@@ -101,6 +103,11 @@ export function formatScore(score: number | null): string {
 export function priceRangeLabel(priceRange: PriceRange | null): string | null {
   if (!priceRange) return null;
   return '€'.repeat(priceRange);
+}
+
+export function priceRangeHint(priceRange: PriceRange | null): string | null {
+  if (!priceRange) return null;
+  return PRICE_RANGE_OPTIONS.find((o) => o.value === priceRange)?.hint ?? null;
 }
 
 /** Bouwt een Google Maps-zoeklink op basis van naam en stad. */

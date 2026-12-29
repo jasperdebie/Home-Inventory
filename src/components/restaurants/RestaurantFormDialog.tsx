@@ -171,18 +171,20 @@ export function RestaurantFormDialog({ initial, cuisineSuggestions = [], names, 
 
           {/* Prijsklasse */}
           <div className="space-y-1">
-            <span className="text-xs font-semibold text-gray-700">Prijsklasse</span>
+            <span className="text-xs font-semibold text-gray-700">Prijsklasse (per persoon)</span>
             <div className="grid grid-cols-5 gap-1.5">
               <button
                 type="button"
                 onClick={() => setPriceRange(null)}
-                className={`rounded-lg border py-1.5 text-xs font-medium ${
+                title="Geen prijsklasse"
+                className={`rounded-lg border py-1.5 text-xs font-medium flex flex-col items-center justify-center ${
                   priceRange === null
                     ? 'border-pink-500 bg-pink-50 text-pink-900'
                     : 'border-gray-200 text-gray-500 hover:bg-gray-50'
                 }`}
               >
-                –
+                <span>–</span>
+                <span className="text-[10px] font-normal text-gray-400">Geen</span>
               </button>
               {PRICE_RANGE_OPTIONS.map((opt) => (
                 <button
@@ -190,13 +192,14 @@ export function RestaurantFormDialog({ initial, cuisineSuggestions = [], names, 
                   type="button"
                   onClick={() => setPriceRange(opt.value)}
                   title={opt.hint}
-                  className={`rounded-lg border py-1.5 text-xs font-semibold ${
+                  className={`group relative rounded-lg border py-1.5 px-1 text-xs font-semibold flex flex-col items-center justify-center ${
                     priceRange === opt.value
                       ? 'border-pink-500 bg-pink-50 text-pink-900'
                       : 'border-gray-200 text-gray-700 hover:bg-gray-50'
                   }`}
                 >
-                  {opt.label}
+                  <span>{opt.label}</span>
+                  <span className="text-[10px] font-normal text-gray-500 leading-tight">{opt.shortHint}</span>
                 </button>
               ))}
             </div>

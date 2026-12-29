@@ -63,6 +63,14 @@ Het vierde scherm van `/tv-dashboard` toont P1-meter (HomeWizard), gas en de Mar
 
 De gebruikte entity-ID's en zonnepanelen-instellingen (standaard 1,5 kWp, Zuid, 35°) staan in `src/lib/energy/shared.ts` (optioneel overschrijfbaar met `SOLAR_KWP`, `SOLAR_TILT`, `SOLAR_AZIMUTH`). "Vandaag"-waarden zijn de huidige meterstand min de stand om middernacht (via de history-API van HA); de zonnevoorspelling gebruikt Open-Meteo op basis van de HA-locatie.
 
+## Afvalkalender (Recycle! / Fost Plus)
+
+De app haalt ophaaldata automatisch op via de publieke Recycle!-API (`api.fostplus.be/recyclecms/public/v1`) zonder API-sleutel of omgevingsvariabelen.
+
+- Voer eenmalig de migratie `supabase/migrations/031_waste_calendar.sql` uit.
+- Stel je adres (postcode, straat, huisnummer en optioneel einduur op de ophaaldag) in via **Taken (`/tasks`) → 🗑️ Afval**.
+- Actieve ophalingen verschijnen automatisch de dag vóór ophaling en op de ophaaldag zelf (tot het ingestelde uur, standaard 10:00) in **Te doen** op `/tv-dashboard` én bovenaan `/tasks`, met een knop **✓ Staat buiten** die tussen beide schermen synchroniseert.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

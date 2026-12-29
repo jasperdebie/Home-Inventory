@@ -7,23 +7,36 @@ import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { useTasks } from '@/lib/hooks/useTasks';
+import { useWaste } from '@/lib/hooks/useWaste';
 import { TaskRow } from '@/components/tasks/TaskRow';
 import { TaskFormDialog } from '@/components/tasks/TaskFormDialog';
 import { PostponeDialog } from '@/components/tasks/PostponeDialog';
+import { WasteSettingsDialog } from '@/components/waste/WasteSettingsDialog';
 import {
   DUE_GROUPS, TASK_CATEGORIES, categoryDef, compareTasks, dueGroup, formatShortDate, isCompletedOnce, todayKey,
   type Task, type TaskCategory, type TaskEventKind,
 } from '@/lib/tasks/shared';
+import {
+  DEFAULT_MORNING_CUTOFF_HOUR,
+  selectActiveWaste,
+  wasteDueLabel,
+  wasteIcon,
+  wasteItemKey,
+  type WasteCollection,
+} from '@/lib/waste/shared';
 
 export default function TasksPage() {
   const { tasks, loading, refetch, createTask, updateTask, completeTask } = useTasks();
   const archived = useTasks(true);
+  const { waste, acknowledge: acknowledgeWaste, saveSettings: saveWasteSettings, clearSettings: clearWasteSettings } = useWaste();
   const { toast } = useToast();
   const [filter, setFilter] = useState<TaskCategory | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [wasteDialogOpen, setWasteDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Task | null>(null);
   const [postponing, setPostponing] = useState<Task | null>(null);
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set());
+  const [busyWasteKeys, setBusyWasteKeys] = useState<ReadonlySet<string>>(new Set());
   const [showArchived, setShowArchived] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const setBusy = (id: string, busy: boolean) =>
@@ -35,6 +48,33 @@ export default function TasksPage() {
     });
 
   const today = todayKey();
+  const currentHour = new Date().getHours();
+
+  const activeWaste = useMemo(
+    () =>
+      selectActiveWaste(
+        waste?.collections ?? [],
+        today,
+        currentHour,
+        waste?.settings?.morning_cutoff_hour ?? DEFAULT_MORNING_CUTOFF_HOUR,
+      ),
+    [waste, today, currentHour],
+  );
+
+  const showActiveWaste = activeWaste.length > 0 && (filter === null || filter === 'household');
+
+  const markWasteOut = async (item: WasteCollection, acknowledged = true) => {
+    const key = wasteItemKey(item);
+    setBusyWasteKeys((prev) => new Set(prev).add(key));
+    const error = await acknowledgeWaste(item.date, item.fractionId, acknowledged);
+    setBusyWasteKeys((prev) => {
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+    if (error) toast(error, 'error');
+    else toast(acknowledged ? `✓ ${item.fractionName} staat buiten` : `${item.fractionName} weer zichtbaar`);
+  };
 
   const groups = useMemo(() => {
     const visible = filter ? tasks.filter((t) => t.category === filter) : tasks;
@@ -104,15 +144,20 @@ export default function TasksPage() {
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-100 text-xl">🔁</span>
             <h1 className="text-2xl font-bold text-teal-900">Taken</h1>
           </div>
-          <Button
-            size="sm"
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-          >
-            + Taak
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setWasteDialogOpen(true)}>
+              🗑️ Afval
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+            >
+              + Taak
+            </Button>
+          </div>
         </header>
 
         <div className="flex flex-wrap gap-2">
@@ -130,6 +175,72 @@ export default function TasksPage() {
             </button>
           ))}
         </div>
+
+        {waste && !waste.configured && (
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-medium text-gray-900">🗑️ Automatische afvalkalender (Recycle!)</p>
+                <p className="text-sm text-gray-500">
+                  {waste.error ?? 'Stel je adres in om automatisch te zien welk afval moet worden buitengezet.'}
+                </p>
+              </div>
+              <Button size="sm" variant="secondary" onClick={() => setWasteDialogOpen(true)}>
+                Adres instellen
+              </Button>
+            </div>
+          </Card>
+        )}
+
+        {showActiveWaste && (
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-teal-700">
+                Afval buitenzetten ({activeWaste.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setWasteDialogOpen(true)}
+                className="text-xs text-gray-400 hover:text-gray-600"
+              >
+                Kalender bekijken
+              </button>
+            </div>
+            <Card padding={false} className="overflow-hidden">
+              <ul className="divide-y divide-gray-100">
+                {activeWaste.map((item) => {
+                  const key = wasteItemKey(item);
+                  const isToday = item.date === today;
+                  return (
+                    <li
+                      key={key}
+                      className="flex items-center gap-3 border-l-4 px-4 py-3"
+                      style={{ borderLeftColor: item.color ?? '#14b8a6' }}
+                    >
+                      <span className="text-2xl">{wasteIcon(item.fractionName)}</span>
+                      <div className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-gray-900">
+                          {item.fractionName} buitenzetten
+                        </span>
+                        <span className={`block truncate text-sm font-medium ${isToday ? 'text-amber-600' : 'text-teal-700'}`}>
+                          {wasteDueLabel(item.date, today, item.exceptionReason)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => markWasteOut(item, true)}
+                        disabled={busyWasteKeys.has(key)}
+                        className="whitespace-nowrap rounded-lg bg-teal-600 px-3 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
+                      >
+                        ✓ Staat buiten
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          </section>
+        )}
 
         {tasks.length === 0 ? (
           <Card>
@@ -244,6 +355,23 @@ export default function TasksPage() {
         task={postponing}
         onClose={() => setPostponing(null)}
         onSubmit={(date) => (postponing ? updateTask(postponing.id, { next_due: date }) : Promise.resolve(null))}
+      />
+      <WasteSettingsDialog
+        open={wasteDialogOpen}
+        waste={waste}
+        today={today}
+        onClose={() => setWasteDialogOpen(false)}
+        onSave={async (settings) => {
+          const err = await saveWasteSettings(settings);
+          if (!err) toast(`Afvalkalender ingesteld voor ${settings.street_name} ${settings.house_number}`);
+          return err;
+        }}
+        onClear={async () => {
+          const err = await clearWasteSettings();
+          if (!err) toast('Afvalkalender losgekoppeld');
+          return err;
+        }}
+        onToggleAck={(item) => markWasteOut(item, !item.acknowledged)}
       />
     </div>
   );

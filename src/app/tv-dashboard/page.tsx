@@ -7,8 +7,17 @@ import { useProducts } from '@/lib/hooks/useProducts';
 import { useShoppingList, type ShoppingGroup } from '@/lib/hooks/useShoppingList';
 import { useShoppingItems } from '@/lib/hooks/useShoppingItems';
 import { useTasks } from '@/lib/hooks/useTasks';
+import { useWaste } from '@/lib/hooks/useWaste';
 import { useToast } from '@/components/ui/Toast';
 import { categoryDef, compareTasks, dueGroup, dueLabel, type Task } from '@/lib/tasks/shared';
+import {
+  DEFAULT_MORNING_CUTOFF_HOUR,
+  selectActiveWaste,
+  wasteDueLabel,
+  wasteIcon,
+  wasteItemKey,
+  type WasteCollection,
+} from '@/lib/waste/shared';
 import { buildUpcoming, daysUntil, toDateKey, type UpcomingEntry } from '@/lib/people/shared';
 import { relativeDayLabel } from '@/components/people/UpcomingList';
 import { useEnergy } from '@/lib/hooks/useEnergy';
@@ -216,6 +225,47 @@ function TaskCard({ task, today, busy, onDone, t }: { task: Task; today: string;
   );
 }
 
+function WasteCard({
+  item,
+  today,
+  busy,
+  onAck,
+  t,
+}: {
+  item: WasteCollection;
+  today: string;
+  busy: boolean;
+  onAck: () => void;
+  t: Theme;
+}) {
+  const isToday = item.date === today;
+  return (
+    <div
+      className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 ${t.cardPlain}`}
+      style={{ borderLeftColor: item.color ?? '#14b8a6' }}
+    >
+      <span className="text-3xl">{wasteIcon(item.fractionName)}</span>
+      <div className="min-w-0 flex-1">
+        <span className={`block truncate text-2xl font-semibold ${t.primary}`}>
+          {item.fractionName} buitenzetten
+        </span>
+        <span className={`block text-lg font-medium ${isToday ? t.amber : t.muted}`}>
+          {wasteDueLabel(item.date, today, item.exceptionReason)}
+        </span>
+      </div>
+      <button
+        type="button"
+        onClick={onAck}
+        disabled={busy}
+        aria-label={`${item.fractionName} staat buiten`}
+        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-teal-600 text-3xl text-white hover:bg-teal-700 disabled:opacity-40"
+      >
+        ✓
+      </button>
+    </div>
+  );
+}
+
 function quantityLabel(needed: number, unit: string): string {
   if (unit === 'pcs') return `${needed} ${needed === 1 ? 'stuk' : 'stuks'} nodig`;
   return `${needed} ${unit} nodig`;
@@ -282,8 +332,10 @@ function Dashboard({ now }: { now: Date }) {
   const { groups: shoppingGroups, lowPrioGroups, totalLowPrio, refetch: refetchShopping } = useShoppingList();
   const { items: adHocItems, refetch: refetchAdHoc } = useShoppingItems();
   const { tasks, refetch: refetchTasks, completeTask } = useTasks();
+  const { waste, refetch: refetchWaste, acknowledge: acknowledgeWaste } = useWaste();
   const { toast } = useToast();
   const [busyTaskIds, setBusyTaskIds] = useState<ReadonlySet<string>>(new Set());
+  const [busyWasteKeys, setBusyWasteKeys] = useState<ReadonlySet<string>>(new Set());
   const [screen, setScreen] = useState<ScreenIndex>(0);
   const [themeMode, setThemeMode] = useState<ThemeMode>(loadThemeMode);
   const [wakeUntil, setWakeUntil] = useState(0);
@@ -299,9 +351,10 @@ function Dashboard({ now }: { now: Date }) {
       refetchShopping();
       refetchAdHoc();
       refetchTasks();
+      refetchWaste();
     }, REFRESH_INTERVAL_MS);
     return () => clearInterval(refresh);
-  }, [refetchPeople, refetchProducts, refetchShopping, refetchAdHoc, refetchTasks]);
+  }, [refetchPeople, refetchProducts, refetchShopping, refetchAdHoc, refetchTasks, refetchWaste]);
 
   const openAdHoc = adHocItems.filter((i) => !i.is_checked);
   const stillToBuy = shoppingGroups.reduce((n, g) => n + g.items.filter((i) => !i.isBought).length, 0);
@@ -309,10 +362,22 @@ function Dashboard({ now }: { now: Date }) {
 
   // Herbereken "vandaag" pas als de datum wisselt, niet bij elke kloktik.
   const todayKey = toDateKey(now);
+  const hour = now.getHours();
   const today = useMemo(() => {
     const [y, m, d] = todayKey.split('-').map(Number);
     return new Date(y, m - 1, d);
   }, [todayKey]);
+
+  const activeWaste = useMemo(
+    () =>
+      selectActiveWaste(
+        waste?.collections ?? [],
+        todayKey,
+        hour,
+        waste?.settings?.morning_cutoff_hour ?? DEFAULT_MORNING_CUTOFF_HOUR,
+      ),
+    [waste, todayKey, hour],
+  );
 
   const dueTasks = useMemo(
     () =>
@@ -325,6 +390,8 @@ function Dashboard({ now }: { now: Date }) {
     [tasks, todayKey],
   );
 
+  const todoCount = activeWaste.length + dueTasks.length;
+
   async function markTaskDone(task: Task) {
     setBusyTaskIds((prev) => new Set(prev).add(task.id));
     const error = await completeTask(task.id, 'done');
@@ -335,6 +402,19 @@ function Dashboard({ now }: { now: Date }) {
     });
     if (error) toast(error, 'error');
     else toast(`✓ ${task.title}`);
+  }
+
+  async function markWasteOut(item: WasteCollection) {
+    const key = wasteItemKey(item);
+    setBusyWasteKeys((prev) => new Set(prev).add(key));
+    const error = await acknowledgeWaste(item.date, item.fractionId, true);
+    setBusyWasteKeys((prev) => {
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+    if (error) toast(error, 'error');
+    else toast(`✓ ${item.fractionName} staat buiten`);
   }
 
   const upcoming = useMemo(() => buildUpcoming(people, today, UPCOMING_WINDOW_DAYS), [people, today]);
@@ -349,7 +429,6 @@ function Dashboard({ now }: { now: Date }) {
       .sort((a, b) => a.daysLeft - b.daysLeft);
   }, [products, today]);
 
-  const hour = now.getHours();
   const isNight = hour >= NIGHT_START_HOUR || hour < NIGHT_END_HOUR;
   const isDaytime = hour >= LIGHT_START_HOUR && hour < LIGHT_END_HOUR;
   const useLight = themeMode === 'light' || (themeMode === 'auto' && isDaytime);
@@ -457,10 +536,24 @@ function Dashboard({ now }: { now: Date }) {
             style={{ transform: `translateX(-${(screen * 100) / SCREENS.length}%)` }}
           >
             <section className="grid h-full w-1/4 shrink-0 grid-cols-1 content-start gap-8 overflow-y-auto px-8 pb-16 landscape:grid-cols-2">
-              {dueTasks.length > 0 && (
+              {todoCount > 0 && (
                 <div className="landscape:col-span-2">
-                  <SectionTitle icon="✅" title="Te doen" count={dueTasks.length} t={t} />
+                  <SectionTitle icon="✅" title="Te doen" count={todoCount} t={t} />
                   <ul className="grid grid-cols-1 gap-3 landscape:grid-cols-2">
+                    {activeWaste.map((item) => {
+                      const key = wasteItemKey(item);
+                      return (
+                        <li key={`waste-${key}`}>
+                          <WasteCard
+                            item={item}
+                            today={todayKey}
+                            busy={busyWasteKeys.has(key)}
+                            onAck={() => markWasteOut(item)}
+                            t={t}
+                          />
+                        </li>
+                      );
+                    })}
                     {dueTasks.map((task) => (
                       <li key={task.id}>
                         <TaskCard

@@ -10,6 +10,12 @@ const APPS = [
     h: 'text-amber-900', p: 'text-amber-700',
   },
   {
+    href: '/garmin', icon: '⌚', title: 'Garmin',
+    text: 'Vergelijk stappen, slaap, herstel en sportactiviteiten met elkaar.',
+    tile: 'border-sky-200 bg-sky-50 hover:bg-sky-100 hover:border-sky-300',
+    h: 'text-sky-900', p: 'text-sky-700',
+  },
+  {
     href: '/home-inventory', icon: '🏠', title: 'Home Inventory',
     text: 'Open your current inventory app.',
     tile: 'border-blue-200 bg-blue-50 hover:bg-blue-100 hover:border-blue-300',

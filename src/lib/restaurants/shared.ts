@@ -48,6 +48,7 @@ export const MAX_DISHES_PER_VISIT = 30;
 export const DEFAULT_CUISINE_SUGGESTIONS = [
   'Italiaans',
   'Belgisch',
+  'Bistro',
   'Brasserie',
   'Bruine café',
   'Frituur',

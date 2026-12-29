@@ -64,6 +64,7 @@ export const DEFAULT_CUISINE_SUGGESTIONS = [
   'Vis & zeevruchten',
   'Fine dining',
   'Brunch & koffie',
+  'Tearoom',
 ];
 
 export const PRICE_RANGE_OPTIONS: { value: PriceRange; label: string; shortHint: string; hint: string }[] = [
@@ -109,6 +110,28 @@ export function priceRangeLabel(priceRange: PriceRange | null): string | null {
 export function priceRangeHint(priceRange: PriceRange | null): string | null {
   if (!priceRange) return null;
   return PRICE_RANGE_OPTIONS.find((o) => o.value === priceRange)?.hint ?? null;
+}
+
+/** Splitst de opgeslagen keuken-string (bv. "Belgisch, Bistro") in unieke keukentypes. */
+export function parseCuisines(cuisine: string | null | undefined): string[] {
+  if (!cuisine) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const part of cuisine.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+/** Voegt meerdere keukentypes samen voor opslag in de database. */
+export function formatCuisines(cuisines: string[]): string | null {
+  const unique = parseCuisines(cuisines.join(','));
+  return unique.length > 0 ? unique.join(', ') : null;
 }
 
 /** Bouwt een Google Maps-zoeklink op basis van naam en stad. */

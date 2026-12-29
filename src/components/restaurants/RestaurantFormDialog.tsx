@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import {
   DEFAULT_CUISINE_SUGGESTIONS,
+  formatCuisines,
+  parseCuisines,
   PRICE_RANGE_OPTIONS,
   type PriceRange,
   type Restaurant,
@@ -24,7 +26,8 @@ export function RestaurantFormDialog({ initial, cuisineSuggestions = [], names, 
   const [name, setName] = useState(initial?.name ?? '');
   const [status, setStatus] = useState<RestaurantStatus>(initial?.status ?? 'wishlist');
   const [city, setCity] = useState(initial?.city ?? '');
-  const [cuisine, setCuisine] = useState(initial?.cuisine ?? '');
+  const [selectedCuisines, setSelectedCuisines] = useState<string[]>(() => parseCuisines(initial?.cuisine));
+  const [customCuisine, setCustomCuisine] = useState('');
   const [priceRange, setPriceRange] = useState<PriceRange | null>(initial?.price_range ?? null);
   const [website, setWebsite] = useState(initial?.website ?? '');
   const [notes, setNotes] = useState(initial?.notes ?? '');
@@ -33,7 +36,23 @@ export function RestaurantFormDialog({ initial, cuisineSuggestions = [], names, 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const allCuisines = Array.from(new Set([...cuisineSuggestions, ...DEFAULT_CUISINE_SUGGESTIONS]));
+  const allCuisines = parseCuisines([...DEFAULT_CUISINE_SUGGESTIONS, ...cuisineSuggestions, ...selectedCuisines].join(','));
+
+  const toggleCuisine = (label: string) => {
+    const key = label.toLowerCase();
+    setSelectedCuisines((prev) =>
+      prev.some((c) => c.toLowerCase() === key)
+        ? prev.filter((c) => c.toLowerCase() !== key)
+        : [...prev, label],
+    );
+  };
+
+  const addCustomCuisine = () => {
+    const parts = parseCuisines(customCuisine);
+    if (parts.length === 0) return;
+    setSelectedCuisines((prev) => parseCuisines([...prev, ...parts].join(',')));
+    setCustomCuisine('');
+  };
 
   const parseScoreInput = (raw: string): number | null | 'invalid' => {
     const trimmed = raw.trim().replace(',', '.');
@@ -62,11 +81,13 @@ export function RestaurantFormDialog({ initial, cuisineSuggestions = [], names, 
 
     setError(null);
     setSaving(true);
+    const pendingCustom = parseCuisines(customCuisine);
+    const finalCuisine = formatCuisines([...selectedCuisines, ...pendingCustom]);
     const err = await onSave({
       name: name.trim(),
       status,
       city: city.trim() || null,
-      cuisine: cuisine.trim() || null,
+      cuisine: finalCuisine,
       price_range: priceRange,
       website: website.trim() || null,
       notes: notes.trim() || null,
@@ -139,34 +160,63 @@ export function RestaurantFormDialog({ initial, cuisineSuggestions = [], names, 
             />
           </label>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-gray-700">Stad / locatie</span>
-              <input
-                type="text"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                placeholder="bv. Gent, Kortrijk…"
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-pink-500 focus:outline-none"
-              />
-            </label>
+          <label className="block space-y-1">
+            <span className="text-xs font-semibold text-gray-700">Stad / locatie</span>
+            <input
+              type="text"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              placeholder="bv. Gent, Kortrijk…"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-pink-500 focus:outline-none"
+            />
+          </label>
 
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-gray-700">Keukentype</span>
+          {/* Keukentypes (meerdere mogelijk) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-gray-700">Keukentypes (meerdere mogelijk)</span>
+              {selectedCuisines.length > 0 && (
+                <span className="text-[11px] font-medium text-pink-700">{selectedCuisines.length} gekozen</span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {allCuisines.map((c) => {
+                const active = selectedCuisines.some((s) => s.toLowerCase() === c.toLowerCase());
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => toggleCuisine(c)}
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium border transition-colors ${
+                      active
+                        ? 'border-pink-500 bg-pink-600 text-white'
+                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    {active ? '✓ ' : ''}
+                    {c}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex gap-2">
               <input
                 type="text"
-                list="restaurant-cuisines"
-                value={cuisine}
-                onChange={(e) => setCuisine(e.target.value)}
-                placeholder="bv. Italiaans, Aziatisch…"
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-pink-500 focus:outline-none"
+                value={customCuisine}
+                onChange={(e) => setCustomCuisine(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addCustomCuisine();
+                  }
+                }}
+                placeholder="Ander keukentype toevoegen…"
+                className="flex-1 rounded-lg border border-gray-300 px-3 py-1.5 text-xs text-gray-900 focus:border-pink-500 focus:outline-none"
               />
-              <datalist id="restaurant-cuisines">
-                {allCuisines.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
-            </label>
+              <Button type="button" variant="secondary" size="sm" onClick={addCustomCuisine}>
+                + Voeg toe
+              </Button>
+            </div>
           </div>
 
           {/* Prijsklasse */}

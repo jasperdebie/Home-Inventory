@@ -20,6 +20,7 @@ import {
   lastVisitDate,
   latestPhotoUrl,
   matchesSearch,
+  parseCuisines,
   priceRangeHint,
   priceRangeLabel,
   sortRestaurants,
@@ -63,11 +64,14 @@ export default function RestaurantsPage() {
   }, [restaurants]);
 
   const cuisines = useMemo(() => {
-    const set = new Set<string>();
+    const map = new Map<string, string>();
     for (const r of restaurants) {
-      if (r.cuisine) set.add(r.cuisine);
+      for (const c of parseCuisines(r.cuisine)) {
+        const key = c.toLowerCase();
+        if (!map.has(key)) map.set(key, c);
+      }
     }
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'nl-BE'));
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'nl-BE'));
   }, [restaurants]);
 
   const visible = useMemo(
@@ -75,7 +79,12 @@ export default function RestaurantsPage() {
       sortRestaurants(
         restaurants.filter((r) => {
           if (statusFilter !== 'all' && r.status !== statusFilter) return false;
-          if (cuisineFilter !== 'all' && r.cuisine !== cuisineFilter) return false;
+          if (
+            cuisineFilter !== 'all' &&
+            !parseCuisines(r.cuisine).some((c) => c.toLowerCase() === cuisineFilter.toLowerCase())
+          ) {
+            return false;
+          }
           return matchesSearch(r, query);
         }),
         sort,

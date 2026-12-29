@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import {
   averageScore,
   extractRestaurantDriveFileId,
+  formatCuisines,
   formatScore,
   googleMapsUrl,
   isValidRestaurantPhotoUrl,
   latestPhotoUrl,
   matchesSearch,
+  parseCuisines,
   sortRestaurants,
   type Restaurant,
 } from './shared.ts';
@@ -166,5 +168,17 @@ test('parseVisitInput & applyVisitPatch validate dishes and detect removed Drive
   assert.equal(patched.ok, true);
   if (patched.ok) {
     assert.deepEqual(patched.value.removedPhotoUrls, ['/api/restaurant-files/1AbCdEfGhIjKlMnOpQrStUv.webp']);
+  }
+});
+
+test('parseCuisines & formatCuisines support multiple deduplicated cuisines', () => {
+  assert.deepEqual(parseCuisines('Belgisch, Bistro, belgisch, , Tearoom'), ['Belgisch', 'Bistro', 'Tearoom']);
+  assert.equal(formatCuisines(['Brasserie', 'Tearoom', 'brasserie']), 'Brasserie, Tearoom');
+  assert.equal(formatCuisines([]), null);
+
+  const parsed = parseRestaurantInput({ name: 'Koffiehuis', cuisine: ['Tearoom', 'Brunch & koffie', 'tearoom'] });
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.value.cuisine, 'Tearoom, Brunch & koffie');
   }
 });

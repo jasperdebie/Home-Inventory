@@ -1,8 +1,10 @@
 // Invoervalidatie en patch-logica voor de API van "Restaurants". Puur, zodat node:test het kan laden.
 import {
+  formatCuisines,
   isDateKey,
   isValidRestaurantPhotoUrl,
   MAX_DISHES_PER_VISIT,
+  parseCuisines,
   type EatenBy,
   type PriceRange,
   type Restaurant,
@@ -95,6 +97,19 @@ function parseStatus(value: unknown): Result<RestaurantStatus> {
   return fail('Ongeldige status');
 }
 
+function parseCuisineField(value: unknown): string | null {
+  if (Array.isArray(value)) {
+    const items = value.filter((v): v is string => typeof v === 'string');
+    const joined = formatCuisines(items);
+    return joined ? joined.slice(0, 250) : null;
+  }
+  if (typeof value === 'string') {
+    const joined = formatCuisines(parseCuisines(value));
+    return joined ? joined.slice(0, 250) : null;
+  }
+  return null;
+}
+
 export function parseRestaurantInput(body: unknown): Result<RestaurantInput> {
   if (typeof body !== 'object' || body === null) return fail('Ongeldige invoer');
   const b = body as Record<string, unknown>;
@@ -124,7 +139,7 @@ export function parseRestaurantInput(body: unknown): Result<RestaurantInput> {
       name,
       status: status.value,
       city: parseOptionalText(b.city, 120),
-      cuisine: parseOptionalText(b.cuisine, 80),
+      cuisine: parseCuisineField(b.cuisine),
       price_range: priceRange.value,
       website: website.value,
       notes: parseOptionalText(b.notes, 2000),

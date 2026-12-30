@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS maintenance_homes (
 
 INSERT INTO maintenance_homes (name, sort_order)
 SELECT v.name, v.sort_order
-FROM (VALUES ('Woning 1', 0), ('Woning 2', 1)) AS v(name, sort_order)
+FROM (VALUES ('Huis', 0), ('Appartement', 1)) AS v(name, sort_order)
 WHERE NOT EXISTS (SELECT 1 FROM maintenance_homes);
 
 ALTER TABLE maintenance_items

@@ -22,13 +22,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isSubscriptions = pathname === '/subscriptions' || pathname.startsWith('/subscriptions/');
   const isMaintenance = pathname === '/maintenance' || pathname.startsWith('/maintenance/');
   const isTravelVideos = pathname === '/travel-videos' || pathname.startsWith('/travel-videos/');
+  const isVouchers = pathname === '/vouchers' || pathname.startsWith('/vouchers/');
   const isInvoices = pathname === '/invoices' || pathname.startsWith('/invoices/');
 
   if (isLogin || isLanding) {
     return <>{children}</>;
   }
 
-  if (isBookLibrary || isCookbook || isFoodDiary || isPeople || isTvDashboard || isTasks || isEnergy || isGarmin || isRestaurants || isSubscriptions || isMaintenance || isTravelVideos || isInvoices) {
+  if (isBookLibrary || isCookbook || isFoodDiary || isPeople || isTvDashboard || isTasks || isEnergy || isGarmin || isRestaurants || isSubscriptions || isMaintenance || isTravelVideos || isVouchers || isInvoices) {
     return <ToastProvider>{children}</ToastProvider>;
   }
 

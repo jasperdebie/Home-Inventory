@@ -64,6 +64,12 @@ const APPS = [
     h: 'text-cyan-900', p: 'text-cyan-700',
   },
   {
+    href: '/vouchers', icon: '🎟️', title: 'Kadobonnen',
+    text: 'Restbedrag, boncodes, QR-foto’s en melding 30 dagen vóór vervaldatum.',
+    tile: 'border-yellow-300 bg-yellow-50 hover:bg-yellow-100 hover:border-yellow-400',
+    h: 'text-yellow-900', p: 'text-yellow-800',
+  },
+  {
     href: '/cookbook', icon: '🍳', title: 'Mijn kookboek',
     text: 'Beheer je persoonlijke receptenverzameling.',
     tile: 'border-orange-200 bg-orange-50 hover:bg-orange-100 hover:border-orange-300',

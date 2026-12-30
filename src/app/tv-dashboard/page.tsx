@@ -10,6 +10,7 @@ import { useTasks } from '@/lib/hooks/useTasks';
 import { useWaste } from '@/lib/hooks/useWaste';
 import { useSubscriptions } from '@/lib/hooks/useSubscriptions';
 import { useMaintenance } from '@/lib/hooks/useMaintenance';
+import { useVouchers } from '@/lib/hooks/useVouchers';
 import { useToast } from '@/components/ui/Toast';
 import {
   categoryMeta as subCategoryMeta,
@@ -22,6 +23,11 @@ import {
   isMaintenanceAlert,
   maintenanceDueInfo,
 } from '@/lib/maintenance/shared';
+import {
+  formatEuro as formatVoucherEuro,
+  isVoucherAlert,
+  voucherExpiryInfo,
+} from '@/lib/vouchers/shared';
 import { categoryDef, compareTasks, dueGroup, dueLabel, type Task } from '@/lib/tasks/shared';
 import {
   DEFAULT_MORNING_CUTOFF_HOUR,
@@ -348,6 +354,7 @@ function Dashboard({ now }: { now: Date }) {
   const { waste, refetch: refetchWaste, acknowledge: acknowledgeWaste } = useWaste();
   const { subscriptions, reload: refetchSubscriptions } = useSubscriptions();
   const { items: maintenanceItems, reload: refetchMaintenance } = useMaintenance();
+  const { vouchers, reload: refetchVouchers } = useVouchers();
   const { toast } = useToast();
   const [busyTaskIds, setBusyTaskIds] = useState<ReadonlySet<string>>(new Set());
   const [busyWasteKeys, setBusyWasteKeys] = useState<ReadonlySet<string>>(new Set());
@@ -369,9 +376,10 @@ function Dashboard({ now }: { now: Date }) {
       refetchWaste();
       void refetchSubscriptions();
       void refetchMaintenance();
+      void refetchVouchers();
     }, REFRESH_INTERVAL_MS);
     return () => clearInterval(refresh);
-  }, [refetchPeople, refetchProducts, refetchShopping, refetchAdHoc, refetchTasks, refetchWaste, refetchSubscriptions, refetchMaintenance]);
+  }, [refetchPeople, refetchProducts, refetchShopping, refetchAdHoc, refetchTasks, refetchWaste, refetchSubscriptions, refetchMaintenance, refetchVouchers]);
 
   const openAdHoc = adHocItems.filter((i) => !i.is_checked);
   const stillToBuy = shoppingGroups.reduce((n, g) => n + g.items.filter((i) => !i.isBought).length, 0);
@@ -423,6 +431,15 @@ function Dashboard({ now }: { now: Date }) {
         .filter((entry) => isMaintenanceAlert(entry.due.status))
         .sort((a, b) => a.due.daysUntil - b.due.daysUntil),
     [maintenanceItems, todayKey],
+  );
+
+  const expiringVouchers = useMemo(
+    () =>
+      vouchers
+        .map((voucher) => ({ voucher, info: voucherExpiryInfo(voucher, todayKey) }))
+        .filter((entry) => isVoucherAlert(entry.info.level))
+        .sort((a, b) => (a.info.daysLeft ?? 999) - (b.info.daysLeft ?? 999)),
+    [vouchers, todayKey],
   );
 
   const todoCount = activeWaste.length + dueTasks.length;
@@ -663,6 +680,42 @@ function Dashboard({ now }: { now: Date }) {
                                 {due.label}
                               </span>
                             </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              {expiringVouchers.length > 0 && (
+                <div className="landscape:col-span-2">
+                  <SectionTitle icon="🎟️" title="Kadobonnen vervallen binnenkort" count={expiringVouchers.length} t={t} />
+                  <ul className="grid grid-cols-1 gap-3 landscape:grid-cols-2">
+                    {expiringVouchers.map(({ voucher, info }) => {
+                      const urgent = info.level === 'overdue' || info.level === 'urgent';
+                      return (
+                        <li key={`voucher-${voucher.id}`}>
+                          <Link
+                            href="/vouchers"
+                            className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 transition-colors ${t.cardPlain} ${
+                              urgent ? 'border-red-500' : 'border-amber-400'
+                            }`}
+                          >
+                            <span className="text-3xl">🎟️</span>
+                            <span className="min-w-0 flex-1">
+                              <span className={`block truncate text-2xl font-semibold ${t.primary}`}>
+                                {voucher.store}
+                              </span>
+                              <span className={`block text-lg font-medium ${urgent ? t.red : t.amber}`}>
+                                {info.label}
+                              </span>
+                            </span>
+                            {voucher.remaining_amount_eur !== null && (
+                              <span className={`whitespace-nowrap text-xl font-semibold tabular-nums ${t.muted}`}>
+                                {formatVoucherEuro(voucher.remaining_amount_eur)}
+                              </span>
+                            )}
                           </Link>
                         </li>
                       );

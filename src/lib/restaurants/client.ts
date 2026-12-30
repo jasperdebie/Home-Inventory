@@ -6,7 +6,7 @@ import type { RestaurantInput, VisitInput } from './validate';
 export type RestaurantNames = { person1: string; person2: string };
 
 const NAMES_STORAGE_KEY = 'restaurants:person-names';
-export const DEFAULT_RESTAURANT_NAMES: RestaurantNames = { person1: 'Jasper', person2: 'Partner' };
+export const DEFAULT_RESTAURANT_NAMES: RestaurantNames = { person1: 'Jasper', person2: 'Marjolein' };
 
 export function readRestaurantNames(): RestaurantNames {
   if (typeof window === 'undefined') return DEFAULT_RESTAURANT_NAMES;
@@ -14,9 +14,10 @@ export function readRestaurantNames(): RestaurantNames {
     const raw = window.localStorage.getItem(NAMES_STORAGE_KEY);
     if (!raw) return DEFAULT_RESTAURANT_NAMES;
     const parsed = JSON.parse(raw) as Partial<RestaurantNames>;
+    const rawP2 = parsed.person2?.trim();
     return {
       person1: parsed.person1?.trim() || DEFAULT_RESTAURANT_NAMES.person1,
-      person2: parsed.person2?.trim() || DEFAULT_RESTAURANT_NAMES.person2,
+      person2: !rawP2 || rawP2 === 'Partner' ? DEFAULT_RESTAURANT_NAMES.person2 : rawP2,
     };
   } catch {
     return DEFAULT_RESTAURANT_NAMES;

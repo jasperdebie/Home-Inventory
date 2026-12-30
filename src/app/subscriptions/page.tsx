@@ -24,6 +24,7 @@ import {
   monthlyAmount,
   renewalAlertInfo,
   sortSubscriptions,
+  splitCount,
   SUBSCRIPTION_CATEGORIES,
   todayKey,
   yearlyAmount,
@@ -44,10 +45,13 @@ function alertBadgeClass(level: RenewalAlertLevel): string {
   return 'bg-gray-100 text-gray-600 border-gray-200';
 }
 
-function ownerLabel(owner: SubscriptionOwner, names: SubscriptionNames): string {
-  if (owner === 'shared') return '🤝 Gedeeld';
-  if (owner === 'person_1') return names.person1;
-  return names.person2;
+function ownerLabel(sub: Pick<Subscription, 'owner' | 'shared_with'>, names: SubscriptionNames): string {
+  const base =
+    sub.owner === 'shared' ? '🤝 Gedeeld' : sub.owner === 'person_1' ? names.person1 : names.person2;
+  const third = sub.shared_with?.trim();
+  if (!third) return base;
+  const parts = splitCount(sub);
+  return `${base} + ${third} (÷${parts})`;
 }
 
 export default function SubscriptionsPage() {
@@ -304,20 +308,29 @@ export default function SubscriptionsPage() {
           <Card className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl bg-lime-50 border border-lime-200 p-3.5">
-                <p className="text-xs font-semibold text-lime-800">Totaal per maand</p>
+                <p className="text-xs font-semibold text-lime-800">
+                  {totals.thirdPartyMonthly > 0 ? 'Jullie kosten per maand' : 'Totaal per maand'}
+                </p>
                 <p className="text-2xl sm:text-3xl font-extrabold text-lime-950 tabular-nums mt-0.5">
-                  {formatEuro(totals.totalMonthly)}
+                  {formatEuro(totals.householdMonthly)}
                 </p>
                 <p className="text-[11px] text-lime-700 mt-0.5">
                   {totals.activeCount} actieve {totals.activeCount === 1 ? 'kost' : 'kosten'}
+                  {totals.thirdPartyMonthly > 0 ? ` · totaal incl. 3e: ${formatEuro(totals.totalMonthly)}` : ''}
                 </p>
               </div>
               <div className="rounded-xl bg-gray-50 border border-gray-200 p-3.5">
-                <p className="text-xs font-semibold text-gray-600">Totaal per jaar</p>
-                <p className="text-2xl sm:text-3xl font-extrabold text-gray-900 tabular-nums mt-0.5">
-                  {formatEuro(totals.totalYearly)}
+                <p className="text-xs font-semibold text-gray-600">
+                  {totals.thirdPartyYearly > 0 ? 'Jullie kosten per jaar' : 'Totaal per jaar'}
                 </p>
-                <p className="text-[11px] text-gray-500 mt-0.5">Alle cycli omgerekend</p>
+                <p className="text-2xl sm:text-3xl font-extrabold text-gray-900 tabular-nums mt-0.5">
+                  {formatEuro(totals.householdYearly)}
+                </p>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  {totals.thirdPartyYearly > 0
+                    ? `Totaal incl. 3e: ${formatEuro(totals.totalYearly)}`
+                    : 'Alle cycli omgerekend'}
+                </p>
               </div>
             </div>
 
@@ -338,7 +351,7 @@ export default function SubscriptionsPage() {
                   <span className="text-[10px] font-normal text-sky-700/70">/mnd</span>
                 </p>
                 <p className="text-[10px] text-sky-700/70 tabular-nums">
-                  eigen {formatEuro(totals.person1DirectMonthly)} + ½ gedeeld
+                  eigen {formatEuro(totals.person1DirectMonthly)} + gedeeld
                 </p>
               </div>
               <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-2.5">
@@ -348,10 +361,21 @@ export default function SubscriptionsPage() {
                   <span className="text-[10px] font-normal text-rose-700/70">/mnd</span>
                 </p>
                 <p className="text-[10px] text-rose-700/70 tabular-nums">
-                  eigen {formatEuro(totals.person2DirectMonthly)} + ½ gedeeld
+                  eigen {formatEuro(totals.person2DirectMonthly)} + gedeeld
                 </p>
               </div>
             </div>
+
+            {totals.thirdPartyShares.length > 0 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/50 px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-amber-950">
+                <span className="font-semibold">👥 Gedeeld met derden:</span>
+                {totals.thirdPartyShares.map((tp) => (
+                  <span key={tp.name} className="tabular-nums">
+                    <strong>{tp.name}</strong>: {formatEuro(tp.monthly)}/mnd ({formatEuro(tp.yearly, 0)}/jr)
+                  </span>
+                ))}
+              </div>
+            )}
 
             {/* Verdeling per categorie */}
             {totals.byCategory.length > 0 && (
@@ -521,7 +545,7 @@ export default function SubscriptionsPage() {
                           )}
                         </div>
                         <p className="text-xs text-gray-500 truncate">
-                          {[sub.provider, cat.label, ownerLabel(sub.owner, names)].filter(Boolean).join(' · ')}
+                          {[sub.provider, cat.label, ownerLabel(sub, names)].filter(Boolean).join(' · ')}
                         </p>
                       </div>
                     </div>

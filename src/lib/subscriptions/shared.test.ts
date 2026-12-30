@@ -6,6 +6,7 @@ import {
   monthlyAmount,
   renewalAlertInfo,
   sortSubscriptions,
+  splitCount,
   yearlyAmount,
   type Subscription,
 } from './shared.ts';
@@ -20,6 +21,7 @@ function sampleSub(overrides: Partial<Subscription> = {}): Subscription {
     amount_eur: 60,
     billing_cycle: 'monthly',
     owner: 'shared',
+    shared_with: null,
     status: 'active',
     renewal_date: null,
     notice_days: 0,
@@ -54,10 +56,34 @@ test('computeCostTotals splits shared 50/50 and excludes paused or cancelled sub
   assert.equal(totals.activeCount, 3);
   assert.equal(totals.totalMonthly, 92);
   assert.equal(totals.totalYearly, 1104);
+  assert.equal(totals.householdMonthly, 92);
   assert.equal(totals.sharedMonthly, 60);
   assert.equal(totals.person1ShareMonthly, 42); // 12 + 30
   assert.equal(totals.person2ShareMonthly, 50); // 20 + 30
+  assert.equal(totals.thirdPartyMonthly, 0);
   assert.equal(totals.byCategory[0].category, 'internet_mobile');
+});
+
+test('computeCostTotals splits fairly when shared with a 3rd person', () => {
+  const subs: Subscription[] = [
+    // €18/mnd gedeeld met 3 (Jasper, Marjolein, Thomas) => €6 p.p.
+    sampleSub({ id: '1', name: 'Spotify Family', amount_eur: 18, owner: 'shared', shared_with: 'Thomas' }),
+    // €10/mnd enkel Jasper + Thomas => €5 p.p.
+    sampleSub({ id: '2', name: 'Cloud', amount_eur: 10, owner: 'person_1', shared_with: 'thomas' }),
+  ];
+
+  assert.equal(splitCount(subs[0]), 3);
+  assert.equal(splitCount(subs[1]), 2);
+
+  const totals = computeCostTotals(subs);
+  assert.equal(totals.totalMonthly, 28);
+  assert.equal(totals.householdMonthly, 17); // Jasper 11 + Marjolein 6
+  assert.equal(totals.person1ShareMonthly, 11);
+  assert.equal(totals.person2ShareMonthly, 6);
+  assert.equal(totals.thirdPartyMonthly, 11);
+  assert.equal(totals.thirdPartyShares.length, 1);
+  assert.equal(totals.thirdPartyShares[0].name, 'Thomas');
+  assert.equal(totals.thirdPartyShares[0].monthly, 11);
 });
 
 test('renewalAlertInfo accounts for notice_days and triggers 30-day & 7-day alerts', () => {

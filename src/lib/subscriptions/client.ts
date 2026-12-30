@@ -6,7 +6,7 @@ import type { SubscriptionInput } from './validate';
 export type SubscriptionNames = { person1: string; person2: string };
 
 const NAMES_STORAGE_KEY = 'subscriptions:person-names';
-export const DEFAULT_SUBSCRIPTION_NAMES: SubscriptionNames = { person1: 'Jasper', person2: 'Partner' };
+export const DEFAULT_SUBSCRIPTION_NAMES: SubscriptionNames = { person1: 'Jasper', person2: 'Marjolein' };
 
 export function readSubscriptionNames(): SubscriptionNames {
   if (typeof window === 'undefined') return DEFAULT_SUBSCRIPTION_NAMES;
@@ -14,9 +14,10 @@ export function readSubscriptionNames(): SubscriptionNames {
     const raw = window.localStorage.getItem(NAMES_STORAGE_KEY);
     if (!raw) return DEFAULT_SUBSCRIPTION_NAMES;
     const parsed = JSON.parse(raw) as Partial<SubscriptionNames>;
+    const rawP2 = parsed.person2?.trim();
     return {
       person1: parsed.person1?.trim() || DEFAULT_SUBSCRIPTION_NAMES.person1,
-      person2: parsed.person2?.trim() || DEFAULT_SUBSCRIPTION_NAMES.person2,
+      person2: !rawP2 || rawP2 === 'Partner' ? DEFAULT_SUBSCRIPTION_NAMES.person2 : rawP2,
     };
   } catch {
     return DEFAULT_SUBSCRIPTION_NAMES;

@@ -4,7 +4,10 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import {
   BILLING_CYCLES,
+  formatEuro,
+  monthlyAmount,
   NOTICE_PRESETS,
+  splitCount,
   SUBSCRIPTION_CATEGORIES,
   type BillingCycle,
   type Subscription,
@@ -29,6 +32,7 @@ export function SubscriptionFormDialog({ initial, names, onClose, onSave }: Prop
   const [amount, setAmount] = useState(initial ? String(initial.amount_eur) : '');
   const [billingCycle, setBillingCycle] = useState<BillingCycle>(initial?.billing_cycle ?? 'monthly');
   const [owner, setOwner] = useState<SubscriptionOwner>(initial?.owner ?? 'shared');
+  const [sharedWith, setSharedWith] = useState(initial?.shared_with ?? '');
   const [status, setStatus] = useState<SubscriptionStatus>(initial?.status ?? 'active');
   const [renewalDate, setRenewalDate] = useState(initial?.renewal_date ?? '');
   const [noticeDays, setNoticeDays] = useState(String(initial?.notice_days ?? 0));
@@ -64,6 +68,7 @@ export function SubscriptionFormDialog({ initial, names, onClose, onSave }: Prop
       amount_eur: Math.round(parsedAmount * 100) / 100,
       billing_cycle: billingCycle,
       owner,
+      shared_with: sharedWith.trim() || null,
       status,
       renewal_date: renewalDate || null,
       notice_days: parsedNotice,
@@ -174,7 +179,7 @@ export function SubscriptionFormDialog({ initial, names, onClose, onSave }: Prop
           </div>
 
           {/* Verdeling */}
-          <div className="space-y-1">
+          <div className="space-y-2">
             <span className="text-xs font-semibold text-gray-700">Wie betaalt dit?</span>
             <div className="grid grid-cols-3 gap-2">
               {(
@@ -198,6 +203,39 @@ export function SubscriptionFormDialog({ initial, names, onClose, onSave }: Prop
                 </button>
               ))}
             </div>
+
+            <label className="block space-y-1">
+              <span className="text-xs text-gray-600">
+                Ook gedeeld met een 3e persoon? <span className="text-gray-400">(optioneel, vul naam in)</span>
+              </span>
+              <input
+                type="text"
+                value={sharedWith}
+                onChange={(e) => setSharedWith(e.target.value)}
+                placeholder="bv. Mama, broer, vriend…"
+                className="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-900 focus:border-lime-600 focus:outline-none"
+              />
+            </label>
+            {sharedWith.trim() && (() => {
+              const parts = splitCount({ owner, shared_with: sharedWith.trim() });
+              const rawNum = Number(amount.trim().replace(',', '.'));
+              const perPersonM =
+                Number.isFinite(rawNum) && rawNum > 0
+                  ? monthlyAmount({ amount_eur: rawNum, billing_cycle: billingCycle }) / parts
+                  : null;
+              const who =
+                owner === 'shared'
+                  ? `${names.person1}, ${names.person2} & ${sharedWith.trim()}`
+                  : owner === 'person_1'
+                    ? `${names.person1} & ${sharedWith.trim()}`
+                    : `${names.person2} & ${sharedWith.trim()}`;
+              return (
+                <p className="text-[11px] text-lime-800 bg-lime-50 border border-lime-200 rounded-lg px-2.5 py-1.5">
+                  👥 Gedeeld door {parts}: <strong>{who}</strong>
+                  {perPersonM !== null ? ` (${formatEuro(perPersonM)} p.p./mnd)` : ''}
+                </p>
+              );
+            })()}
           </div>
 
           {/* Status (vooral bij bewerken, maar altijd bereikbaar) */}

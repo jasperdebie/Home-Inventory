@@ -17,6 +17,7 @@ export interface SubscriptionInput {
   amount_eur: number;
   billing_cycle: BillingCycle;
   owner: SubscriptionOwner;
+  shared_with: string | null;
   status: SubscriptionStatus;
   renewal_date: string | null;
   notice_days: number;
@@ -43,6 +44,7 @@ const EDITABLE_FIELDS = [
   'amount_eur',
   'billing_cycle',
   'owner',
+  'shared_with',
   'status',
   'renewal_date',
   'notice_days',
@@ -127,6 +129,7 @@ export function parseSubscriptionInput(body: unknown): Result<SubscriptionInput>
       amount_eur: Math.round(amount * 100) / 100,
       billing_cycle: cycle as BillingCycle,
       owner: owner as SubscriptionOwner,
+      shared_with: parseOptionalText(b.shared_with, 100),
       status: status as SubscriptionStatus,
       renewal_date: renewalDate,
       notice_days: noticeDays,

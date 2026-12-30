@@ -22,11 +22,11 @@ export async function POST(request: NextRequest) {
   try {
     const [row] = await sql<{ id: string }[]>`
       INSERT INTO subscriptions (
-        name, provider, category, amount_eur, billing_cycle, owner,
+        name, provider, category, amount_eur, billing_cycle, owner, shared_with,
         status, renewal_date, notice_days, auto_renew, manage_url, notes
       )
       VALUES (
-        ${v.name}, ${v.provider}, ${v.category}, ${v.amount_eur}, ${v.billing_cycle}, ${v.owner},
+        ${v.name}, ${v.provider}, ${v.category}, ${v.amount_eur}, ${v.billing_cycle}, ${v.owner}, ${v.shared_with},
         ${v.status}, ${v.renewal_date}, ${v.notice_days}, ${v.auto_renew}, ${v.manage_url}, ${v.notes}
       )
       RETURNING id

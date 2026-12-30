@@ -5,7 +5,7 @@ function subscriptionColumns() {
   return sql`
     id, name, provider, category,
     amount_eur::float8 AS amount_eur,
-    billing_cycle, owner, status,
+    billing_cycle, owner, shared_with, status,
     renewal_date::text AS renewal_date,
     notice_days, auto_renew, manage_url, notes, created_at
   `;

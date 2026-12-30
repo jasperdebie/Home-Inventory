@@ -26,6 +26,7 @@ export interface Subscription {
   amount_eur: number;
   billing_cycle: BillingCycle;
   owner: SubscriptionOwner;
+  shared_with: string | null;
   status: SubscriptionStatus;
   renewal_date: string | null;
   notice_days: number;
@@ -170,10 +171,19 @@ export function advanceRenewalDate(renewalDate: string, cycle: BillingCycle, tod
   return next;
 }
 
+export interface ThirdPartyShare {
+  name: string;
+  monthly: number;
+  yearly: number;
+  count: number;
+}
+
 export interface CostTotals {
   activeCount: number;
   totalMonthly: number;
   totalYearly: number;
+  householdMonthly: number;
+  householdYearly: number;
   sharedMonthly: number;
   sharedYearly: number;
   person1DirectMonthly: number;
@@ -182,16 +192,30 @@ export interface CostTotals {
   person1ShareYearly: number;
   person2ShareMonthly: number;
   person2ShareYearly: number;
+  thirdPartyMonthly: number;
+  thirdPartyYearly: number;
+  thirdPartyShares: ThirdPartyShare[];
   byCategory: { category: SubscriptionCategory; monthly: number; yearly: number; count: number }[];
 }
 
-/** Berekent maand- en jaartotalen over enkel actieve abonnementen, incl. eerlijke 50/50 verdeling van gedeelde kosten. */
+/** Aantal personen dat meebetaalt aan dit abonnement (1, 2 of 3). */
+export function splitCount(sub: Pick<Subscription, 'owner' | 'shared_with'>): number {
+  const hasThird = Boolean(sub.shared_with?.trim());
+  if (sub.owner === 'shared') return hasThird ? 3 : 2;
+  return hasThird ? 2 : 1;
+}
+
+/** Berekent maand- en jaartotalen over enkel actieve abonnementen, incl. eerlijke verdeling met eventuele 3e persoon. */
 export function computeCostTotals(list: Subscription[]): CostTotals {
   let activeCount = 0;
   let totalMonthly = 0;
   let sharedMonthly = 0;
   let person1DirectMonthly = 0;
   let person2DirectMonthly = 0;
+  let p1ShareM = 0;
+  let p2ShareM = 0;
+  let thirdPartyM = 0;
+  const thirdMap = new Map<string, { name: string; monthly: number; count: number }>();
   const catMap = new Map<SubscriptionCategory, { monthly: number; count: number }>();
 
   for (const sub of list) {
@@ -199,9 +223,31 @@ export function computeCostTotals(list: Subscription[]): CostTotals {
     activeCount++;
     const m = monthlyAmount(sub);
     totalMonthly += m;
-    if (sub.owner === 'shared') sharedMonthly += m;
-    else if (sub.owner === 'person_1') person1DirectMonthly += m;
-    else person2DirectMonthly += m;
+
+    const thirdName = sub.shared_with?.trim() || null;
+    const parts = splitCount(sub);
+    const perPerson = m / parts;
+
+    if (sub.owner === 'shared') {
+      sharedMonthly += m;
+      p1ShareM += perPerson;
+      p2ShareM += perPerson;
+    } else if (sub.owner === 'person_1') {
+      person1DirectMonthly += perPerson;
+      p1ShareM += perPerson;
+    } else {
+      person2DirectMonthly += perPerson;
+      p2ShareM += perPerson;
+    }
+
+    if (thirdName) {
+      thirdPartyM += perPerson;
+      const key = thirdName.toLowerCase();
+      const existing = thirdMap.get(key) ?? { name: thirdName, monthly: 0, count: 0 };
+      existing.monthly += perPerson;
+      existing.count++;
+      thirdMap.set(key, existing);
+    }
 
     const entry = catMap.get(sub.category) ?? { monthly: 0, count: 0 };
     entry.monthly += m;
@@ -210,8 +256,16 @@ export function computeCostTotals(list: Subscription[]): CostTotals {
   }
 
   const round2 = (v: number) => Math.round(v * 100) / 100;
-  const p1ShareM = person1DirectMonthly + sharedMonthly / 2;
-  const p2ShareM = person2DirectMonthly + sharedMonthly / 2;
+  const householdM = p1ShareM + p2ShareM;
+
+  const thirdPartyShares: ThirdPartyShare[] = Array.from(thirdMap.values())
+    .map((v) => ({
+      name: v.name,
+      monthly: round2(v.monthly),
+      yearly: round2(v.monthly * 12),
+      count: v.count,
+    }))
+    .sort((a, b) => b.monthly - a.monthly);
 
   const byCategory = Array.from(catMap.entries())
     .map(([category, v]) => ({
@@ -226,6 +280,8 @@ export function computeCostTotals(list: Subscription[]): CostTotals {
     activeCount,
     totalMonthly: round2(totalMonthly),
     totalYearly: round2(totalMonthly * 12),
+    householdMonthly: round2(householdM),
+    householdYearly: round2(householdM * 12),
     sharedMonthly: round2(sharedMonthly),
     sharedYearly: round2(sharedMonthly * 12),
     person1DirectMonthly: round2(person1DirectMonthly),
@@ -234,6 +290,9 @@ export function computeCostTotals(list: Subscription[]): CostTotals {
     person1ShareYearly: round2(p1ShareM * 12),
     person2ShareMonthly: round2(p2ShareM),
     person2ShareYearly: round2(p2ShareM * 12),
+    thirdPartyMonthly: round2(thirdPartyM),
+    thirdPartyYearly: round2(thirdPartyM * 12),
+    thirdPartyShares,
     byCategory,
   };
 }
@@ -267,6 +326,7 @@ export function matchesSubscriptionSearch(sub: Subscription, query: string): boo
   return (
     sub.name.toLowerCase().includes(q) ||
     (sub.provider ?? '').toLowerCase().includes(q) ||
+    (sub.shared_with ?? '').toLowerCase().includes(q) ||
     (sub.notes ?? '').toLowerCase().includes(q) ||
     cat.includes(q)
   );

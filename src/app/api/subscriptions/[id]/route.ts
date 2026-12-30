@@ -44,6 +44,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
         amount_eur = ${v.amount_eur},
         billing_cycle = ${v.billing_cycle},
         owner = ${v.owner},
+        shared_with = ${v.shared_with},
         status = ${v.status},
         renewal_date = ${v.renewal_date},
         notice_days = ${v.notice_days},

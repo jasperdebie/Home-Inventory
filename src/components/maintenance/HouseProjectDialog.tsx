@@ -9,6 +9,7 @@ import {
   PROJECT_STATUSES,
   type HouseProject,
   type MaintenanceArea,
+  type MaintenanceHome,
   type MaintenanceInvoiceRef,
   type MaintenancePhoto,
   type ProjectPriority,
@@ -18,13 +19,16 @@ import type { HouseProjectInput } from '@/lib/maintenance/validate';
 import { uploadMaintenancePhoto } from '@/lib/maintenance/client';
 
 interface Props {
+  homes: MaintenanceHome[];
+  defaultHomeId: string | null;
   initial?: HouseProject;
   invoices: MaintenanceInvoiceRef[];
   onClose: () => void;
   onSave: (input: HouseProjectInput) => Promise<string | null>;
 }
 
-export function HouseProjectDialog({ initial, invoices, onClose, onSave }: Props) {
+export function HouseProjectDialog({ homes, defaultHomeId, initial, invoices, onClose, onSave }: Props) {
+  const [homeId, setHomeId] = useState<string>(initial?.home_id ?? defaultHomeId ?? homes[0]?.id ?? '');
   const [title, setTitle] = useState(initial?.title ?? '');
   const [area, setArea] = useState<MaintenanceArea>(initial?.area ?? 'general');
   const [status, setStatus] = useState<ProjectStatus>(initial?.status ?? 'idea');
@@ -95,6 +99,7 @@ export function HouseProjectDialog({ initial, invoices, onClose, onSave }: Props
     setError(null);
     setSaving(true);
     const err = await onSave({
+      home_id: homeId || null,
       title: title.trim(),
       area,
       status,
@@ -134,6 +139,28 @@ export function HouseProjectDialog({ initial, invoices, onClose, onSave }: Props
 
           {error && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+          )}
+
+          {homes.length > 0 && (
+            <div className="space-y-1">
+              <span className="text-xs font-semibold text-gray-700">Woning</span>
+              <div className="flex flex-wrap gap-1.5">
+                {homes.map((h) => (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => setHomeId(h.id)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      homeId === h.id
+                        ? 'border-slate-700 bg-slate-800 text-white'
+                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    🏠 {h.name}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
 
           <label className="block space-y-1">

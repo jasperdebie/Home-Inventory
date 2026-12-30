@@ -1,7 +1,7 @@
 'use client';
 
-import type { HouseProject, MaintenanceItem, MaintenanceSnapshot } from './shared';
-import type { HouseProjectInput, MaintenanceItemInput, MaintenanceLogInput } from './validate';
+import type { HouseProject, MaintenanceHome, MaintenanceItem, MaintenanceSnapshot } from './shared';
+import type { HouseProjectInput, MaintenanceHomeInput, MaintenanceItemInput, MaintenanceLogInput } from './validate';
 
 async function readError(res: Response, fallback: string): Promise<string> {
   try {
@@ -32,6 +32,49 @@ export async function apiFetchMaintenance(): Promise<{ data?: MaintenanceSnapsho
     return { data: (await res.json()) as MaintenanceSnapshot };
   } catch {
     return { error: 'Geen verbinding' };
+  }
+}
+
+export async function apiCreateMaintenanceHome(
+  input: MaintenanceHomeInput,
+): Promise<{ data?: MaintenanceHome; error?: string }> {
+  try {
+    const res = await fetch('/api/maintenance/homes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    if (!res.ok) return { error: await readError(res, 'Woning opslaan mislukt') };
+    return { data: (await res.json()) as MaintenanceHome };
+  } catch {
+    return { error: 'Geen verbinding' };
+  }
+}
+
+export async function apiUpdateMaintenanceHome(
+  id: string,
+  input: MaintenanceHomeInput,
+): Promise<{ data?: MaintenanceHome; error?: string }> {
+  try {
+    const res = await fetch(`/api/maintenance/homes/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    if (!res.ok) return { error: await readError(res, 'Woning bijwerken mislukt') };
+    return { data: (await res.json()) as MaintenanceHome };
+  } catch {
+    return { error: 'Geen verbinding' };
+  }
+}
+
+export async function apiDeleteMaintenanceHome(id: string): Promise<string | null> {
+  try {
+    const res = await fetch(`/api/maintenance/homes/${id}`, { method: 'DELETE' });
+    if (!res.ok) return await readError(res, 'Woning verwijderen mislukt');
+    return null;
+  } catch {
+    return 'Geen verbinding';
   }
 }
 

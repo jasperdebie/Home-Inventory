@@ -26,6 +26,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
 
     await sql`
       UPDATE house_projects SET
+        home_id = ${v.home_id},
         title = ${v.title},
         area = ${v.area},
         status = ${v.status},

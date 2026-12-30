@@ -3,6 +3,7 @@ import { deleteFromDrive } from '@/lib/drive';
 import {
   extractMaintenanceDriveFileId,
   type HouseProject,
+  type MaintenanceHome,
   type MaintenanceInvoiceRef,
   type MaintenanceItem,
   type MaintenanceSnapshot,
@@ -10,7 +11,8 @@ import {
 
 function itemColumns() {
   return sql`
-    m.id, m.title, m.area, m.interval_months,
+    m.id, m.home_id, h.name AS home_name,
+    m.title, m.area, m.interval_months,
     m.last_done_date::text AS last_done_date,
     m.next_due_date::text AS next_due_date,
     m.provider,
@@ -44,7 +46,8 @@ function itemColumns() {
 
 function projectColumns() {
   return sql`
-    p.id, p.title, p.area, p.status, p.priority,
+    p.id, p.home_id, h.name AS home_name,
+    p.title, p.area, p.status, p.priority,
     p.estimated_cost_eur::float8 AS estimated_cost_eur,
     p.actual_cost_eur::float8 AS actual_cost_eur,
     p.target_date::text AS target_date,
@@ -54,10 +57,28 @@ function projectColumns() {
   `;
 }
 
+export async function findMaintenanceHomes(): Promise<MaintenanceHome[]> {
+  return sql<MaintenanceHome[]>`
+    SELECT id, name, address, sort_order, created_at
+    FROM maintenance_homes
+    ORDER BY sort_order ASC, created_at ASC
+  `;
+}
+
+export async function findMaintenanceHome(id: string): Promise<MaintenanceHome | null> {
+  const [row] = await sql<MaintenanceHome[]>`
+    SELECT id, name, address, sort_order, created_at
+    FROM maintenance_homes
+    WHERE id = ${id}
+  `;
+  return row ?? null;
+}
+
 export async function findMaintenanceItems(): Promise<MaintenanceItem[]> {
   return sql<MaintenanceItem[]>`
     SELECT ${itemColumns()}
     FROM maintenance_items m
+    LEFT JOIN maintenance_homes h ON h.id = m.home_id
     ORDER BY m.next_due_date ASC, m.title ASC
   `;
 }
@@ -66,6 +87,7 @@ export async function findMaintenanceItem(id: string): Promise<MaintenanceItem |
   const [row] = await sql<MaintenanceItem[]>`
     SELECT ${itemColumns()}
     FROM maintenance_items m
+    LEFT JOIN maintenance_homes h ON h.id = m.home_id
     WHERE m.id = ${id}
   `;
   return row ?? null;
@@ -75,6 +97,7 @@ export async function findHouseProjects(): Promise<HouseProject[]> {
   return sql<HouseProject[]>`
     SELECT ${projectColumns()}
     FROM house_projects p
+    LEFT JOIN maintenance_homes h ON h.id = p.home_id
     LEFT JOIN invoices inv ON inv.id = p.invoice_id
     ORDER BY p.created_at DESC, p.title ASC
   `;
@@ -84,6 +107,7 @@ export async function findHouseProject(id: string): Promise<HouseProject | null>
   const [row] = await sql<HouseProject[]>`
     SELECT ${projectColumns()}
     FROM house_projects p
+    LEFT JOIN maintenance_homes h ON h.id = p.home_id
     LEFT JOIN invoices inv ON inv.id = p.invoice_id
     WHERE p.id = ${id}
   `;
@@ -104,12 +128,13 @@ export async function findInvoiceRefs(): Promise<MaintenanceInvoiceRef[]> {
 }
 
 export async function findMaintenanceSnapshot(): Promise<MaintenanceSnapshot> {
-  const [items, projects, invoices] = await Promise.all([
+  const [homes, items, projects, invoices] = await Promise.all([
+    findMaintenanceHomes(),
     findMaintenanceItems(),
     findHouseProjects(),
     findInvoiceRefs(),
   ]);
-  return { items, projects, invoices };
+  return { homes, items, projects, invoices };
 }
 
 /** Verwijdert onderhoudsfoto's uit Google Drive; pas oproepen nadat de databasewijziging gelukt is. */

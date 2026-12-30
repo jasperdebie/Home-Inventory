@@ -38,11 +38,15 @@ type ProjectFilter = 'open' | ProjectStatus | 'all';
 
 export default function MaintenancePage() {
   const {
+    homes,
     items,
     projects,
     invoices,
     loading,
     loadError,
+    createHome,
+    updateHome,
+    deleteHome,
     createItem,
     updateItem,
     deleteItem,
@@ -54,6 +58,11 @@ export default function MaintenancePage() {
   } = useMaintenance();
   const { toast } = useToast();
 
+  const [homeFilter, setHomeFilter] = useState<'all' | string>('all');
+  const [managingHomes, setManagingHomes] = useState(false);
+  const [homeDrafts, setHomeDrafts] = useState<Record<string, { name: string; address: string }>>({});
+  const [newHomeName, setNewHomeName] = useState('');
+  const [newHomeAddress, setNewHomeAddress] = useState('');
   const [tab, setTab] = useState<MainTab>('periodic');
   const [showTemplates, setShowTemplates] = useState(false);
   const [expandedLogs, setExpandedLogs] = useState<Record<string, boolean>>({});
@@ -74,28 +83,43 @@ export default function MaintenancePage() {
   const [lightbox, setLightbox] = useState<{ url: string; title: string } | null>(null);
 
   const today = todayKey();
-  const summary = useMemo(() => computeMaintenanceSummary(items, projects, today), [items, projects, today]);
+  const selectedHome = homes.find((h) => h.id === homeFilter) ?? null;
+
+  const homeItems = useMemo(
+    () => (homeFilter === 'all' ? items : items.filter((i) => i.home_id === homeFilter)),
+    [items, homeFilter],
+  );
+  const homeProjects = useMemo(
+    () => (homeFilter === 'all' ? projects : projects.filter((p) => p.home_id === homeFilter)),
+    [projects, homeFilter],
+  );
+
+  const summary = useMemo(
+    () => computeMaintenanceSummary(homeItems, homeProjects, today),
+    [homeItems, homeProjects, today],
+  );
 
   const existingTitlesLower = useMemo(
-    () => new Set(items.map((i) => i.title.trim().toLowerCase())),
-    [items],
+    () => new Set(homeItems.map((i) => i.title.trim().toLowerCase())),
+    [homeItems],
   );
 
   const visibleItems = useMemo(() => {
     const q = query.trim().toLowerCase();
     return sortMaintenanceItems(
-      items.filter((item) => {
+      homeItems.filter((item) => {
         if (areaFilter !== 'all' && item.area !== areaFilter) return false;
         if (!q) return true;
         return (
           item.title.toLowerCase().includes(q) ||
           (item.provider ?? '').toLowerCase().includes(q) ||
+          (item.home_name ?? '').toLowerCase().includes(q) ||
           (item.notes ?? '').toLowerCase().includes(q) ||
           areaMeta(item.area).label.toLowerCase().includes(q)
         );
       }),
     );
-  }, [items, areaFilter, query]);
+  }, [homeItems, areaFilter, query]);
 
   const projectCounts = useMemo(() => {
     const out: Record<ProjectFilter, number> = {
@@ -104,31 +128,32 @@ export default function MaintenancePage() {
       planned: 0,
       in_progress: 0,
       done: 0,
-      all: projects.length,
+      all: homeProjects.length,
     };
-    for (const p of projects) {
+    for (const p of homeProjects) {
       out[p.status]++;
       if (p.status !== 'done') out.open++;
     }
     return out;
-  }, [projects]);
+  }, [homeProjects]);
 
   const visibleProjects = useMemo(() => {
     const q = query.trim().toLowerCase();
     return sortHouseProjects(
-      projects.filter((p) => {
+      homeProjects.filter((p) => {
         if (projectFilter === 'open' && p.status === 'done') return false;
         if (projectFilter !== 'open' && projectFilter !== 'all' && p.status !== projectFilter) return false;
         if (areaFilter !== 'all' && p.area !== areaFilter) return false;
         if (!q) return true;
         return (
           p.title.toLowerCase().includes(q) ||
+          (p.home_name ?? '').toLowerCase().includes(q) ||
           (p.notes ?? '').toLowerCase().includes(q) ||
           areaMeta(p.area).label.toLowerCase().includes(q)
         );
       }),
     );
-  }, [projects, projectFilter, areaFilter, query]);
+  }, [homeProjects, projectFilter, areaFilter, query]);
 
   if (loading) {
     return (
@@ -137,6 +162,56 @@ export default function MaintenancePage() {
       </div>
     );
   }
+
+  const openManageHomes = () => {
+    const drafts: Record<string, { name: string; address: string }> = {};
+    for (const h of homes) {
+      drafts[h.id] = { name: h.name, address: h.address ?? '' };
+    }
+    setHomeDrafts(drafts);
+    setManagingHomes((v) => !v);
+  };
+
+  const handleSaveHome = async (id: string) => {
+    const draft = homeDrafts[id];
+    if (!draft?.name.trim()) {
+      toast('Naam van de woning mag niet leeg zijn', 'error');
+      return;
+    }
+    setBusyId(id);
+    const err = await updateHome(id, { name: draft.name.trim(), address: draft.address.trim() || null });
+    setBusyId(null);
+    if (err) toast(err, 'error');
+    else toast('Woning opgeslagen');
+  };
+
+  const handleCreateHome = async () => {
+    if (!newHomeName.trim()) {
+      toast('Vul een naam in voor de nieuwe woning', 'error');
+      return;
+    }
+    setBusyId('new-home');
+    const err = await createHome({ name: newHomeName.trim(), address: newHomeAddress.trim() || null });
+    setBusyId(null);
+    if (err) toast(err, 'error');
+    else {
+      setNewHomeName('');
+      setNewHomeAddress('');
+      toast('Woning toegevoegd');
+    }
+  };
+
+  const handleDeleteHome = async (id: string, name: string) => {
+    if (!window.confirm(`Woning "${name}" verwijderen? Bestaande onderhoudsitems en klusjes blijven bewaard.`)) return;
+    setBusyId(id);
+    const err = await deleteHome(id);
+    setBusyId(null);
+    if (err) toast(err, 'error');
+    else {
+      if (homeFilter === id) setHomeFilter('all');
+      toast('Woning verwijderd');
+    }
+  };
 
   const handleDeleteItem = async (item: MaintenanceItem) => {
     if (!window.confirm(`"${item.title}" inclusief het volledige logboek en foto's verwijderen?`)) return;
@@ -198,21 +273,153 @@ export default function MaintenancePage() {
             </div>
           </div>
 
-          <Button
-            size="sm"
-            onClick={() =>
-              tab === 'periodic' ? setItemDialog({ mode: 'create' }) : setProjectDialog({ mode: 'create' })
-            }
-            className="bg-slate-800 hover:bg-slate-900 active:bg-slate-950 shrink-0"
-          >
-            {tab === 'periodic' ? '+ Onderhoud' : '+ Klusje'}
-          </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button variant="secondary" size="sm" onClick={openManageHomes}>
+              🏠 Woningen
+            </Button>
+            <Button
+              size="sm"
+              onClick={() =>
+                tab === 'periodic' ? setItemDialog({ mode: 'create' }) : setProjectDialog({ mode: 'create' })
+              }
+              className="bg-slate-800 hover:bg-slate-900 active:bg-slate-950"
+            >
+              {tab === 'periodic' ? '+ Onderhoud' : '+ Klusje'}
+            </Button>
+          </div>
         </header>
+
+        {/* Woning-switcher */}
+        {homes.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setHomeFilter('all')}
+              className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                homeFilter === 'all'
+                  ? 'bg-slate-800 text-white'
+                  : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              Alle woningen ({items.length + projects.length})
+            </button>
+            {homes.map((h) => {
+              const count =
+                items.filter((i) => i.home_id === h.id).length +
+                projects.filter((p) => p.home_id === h.id).length;
+              return (
+                <button
+                  key={h.id}
+                  type="button"
+                  onClick={() => setHomeFilter(h.id)}
+                  title={h.address ?? undefined}
+                  className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                    homeFilter === h.id
+                      ? 'bg-slate-800 text-white'
+                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  🏠 {h.name} ({count})
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Woningen beheren paneel */}
+        {managingHomes && (
+          <Card className="border-slate-300 bg-white space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900">🏠 Woningen beheren &amp; hernoemen</h2>
+              <button
+                type="button"
+                onClick={() => setManagingHomes(false)}
+                className="text-xs text-gray-500 hover:text-gray-700"
+              >
+                Sluiten
+              </button>
+            </div>
+            <div className="space-y-2">
+              {homes.map((h) => {
+                const draft = homeDrafts[h.id] ?? { name: h.name, address: h.address ?? '' };
+                return (
+                  <div key={h.id} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-center">
+                    <input
+                      type="text"
+                      value={draft.name}
+                      onChange={(e) =>
+                        setHomeDrafts((prev) => ({ ...prev, [h.id]: { ...draft, name: e.target.value } }))
+                      }
+                      placeholder="Naam woning (bv. Thuis, Appartement…)"
+                      className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-900"
+                    />
+                    <input
+                      type="text"
+                      value={draft.address}
+                      onChange={(e) =>
+                        setHomeDrafts((prev) => ({ ...prev, [h.id]: { ...draft, address: e.target.value } }))
+                      }
+                      placeholder="Adres (optioneel)"
+                      className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-900"
+                    />
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        disabled={busyId === h.id}
+                        onClick={() => void handleSaveHome(h.id)}
+                        className="bg-slate-800 hover:bg-slate-900 text-xs py-1.5"
+                      >
+                        Opslaan
+                      </Button>
+                      {homes.length > 1 && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={busyId === h.id}
+                          onClick={() => void handleDeleteHome(h.id, h.name)}
+                          className="text-xs text-red-600 hover:bg-red-50 py-1.5 px-2"
+                        >
+                          🗑
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="pt-2 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-center">
+              <input
+                type="text"
+                value={newHomeName}
+                onChange={(e) => setNewHomeName(e.target.value)}
+                placeholder="+ Nieuwe woning (naam)"
+                className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-900"
+              />
+              <input
+                type="text"
+                value={newHomeAddress}
+                onChange={(e) => setNewHomeAddress(e.target.value)}
+                placeholder="Adres (optioneel)"
+                className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-900"
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busyId === 'new-home'}
+                onClick={() => void handleCreateHome()}
+                className="text-xs py-1.5"
+              >
+                + Toevoegen
+              </Button>
+            </div>
+          </Card>
+        )}
 
         {loadError && (
           <Card>
             <p className="text-sm text-red-700">
-              Woningonderhoud laden mislukt. Is de databasemigratie <code>036_maintenance.sql</code> al uitgevoerd?
+              Woningonderhoud laden mislukt. Zijn de databasemigraties <code>036_maintenance.sql</code> en{' '}
+              <code>039_maintenance_homes.sql</code> al uitgevoerd?
             </p>
           </Card>
         )}
@@ -251,7 +458,7 @@ export default function MaintenancePage() {
               tab === 'periodic' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            🔧 Periodiek onderhoud ({items.length})
+            🔧 Periodiek onderhoud ({homeItems.length})
           </button>
           <button
             type="button"
@@ -296,7 +503,9 @@ export default function MaintenancePage() {
             <Card className="border-slate-200 bg-white space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">🇧🇪 Snelstart-checklist woningonderhoud</h2>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    🇧🇪 Snelstart-checklist woningonderhoud{selectedHome ? ` (${selectedHome.name})` : ''}
+                  </h2>
                   <p className="text-xs text-slate-500">
                     Voeg met 1 klik typisch Vlaams onderhoud toe (ketel, ventilatie, rookmelders, regenwater…)
                   </p>
@@ -310,7 +519,7 @@ export default function MaintenancePage() {
                 </Button>
               </div>
 
-              {(showTemplates || items.length === 0) && (
+              {(showTemplates || homeItems.length === 0) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                   {MAINTENANCE_TEMPLATES.map((tpl) => {
                     const exists = existingTitlesLower.has(tpl.title.toLowerCase());
@@ -390,7 +599,14 @@ export default function MaintenancePage() {
                           )}
 
                           <div className="min-w-0 space-y-1">
-                            <h3 className="font-bold text-gray-900">{item.title}</h3>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="font-bold text-gray-900">{item.title}</h3>
+                              {homeFilter === 'all' && item.home_name && (
+                                <span className="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                  🏠 {item.home_name}
+                                </span>
+                              )}
+                            </div>
                             <p className="text-xs text-gray-500">
                               {[
                                 area.label,
@@ -556,7 +772,7 @@ export default function MaintenancePage() {
               ))}
             </div>
 
-            {projects.length === 0 && !loadError ? (
+            {homeProjects.length === 0 && !loadError ? (
               <Card className="py-10 text-center space-y-3">
                 <p className="text-3xl">🛠️</p>
                 <div className="space-y-1">
@@ -594,6 +810,11 @@ export default function MaintenancePage() {
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-base">{area.icon}</span>
                             <h3 className="font-bold text-gray-900">{project.title}</h3>
+                            {homeFilter === 'all' && project.home_name && (
+                              <span className="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                🏠 {project.home_name}
+                              </span>
+                            )}
                             <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${prio.badge}`}>
                               {prio.label}
                             </span>
@@ -699,6 +920,8 @@ export default function MaintenancePage() {
       {/* Dialogen */}
       {itemDialog && (
         <MaintenanceItemDialog
+          homes={homes}
+          defaultHomeId={homeFilter === 'all' ? (homes[0]?.id ?? null) : homeFilter}
           initial={itemDialog.mode === 'edit' ? itemDialog.item : undefined}
           template={itemDialog.mode === 'create' ? itemDialog.template : undefined}
           onClose={() => setItemDialog(null)}
@@ -728,6 +951,8 @@ export default function MaintenancePage() {
 
       {projectDialog && (
         <HouseProjectDialog
+          homes={homes}
+          defaultHomeId={homeFilter === 'all' ? (homes[0]?.id ?? null) : homeFilter}
           initial={projectDialog.mode === 'edit' ? projectDialog.project : undefined}
           invoices={invoices}
           onClose={() => setProjectDialog(null)}

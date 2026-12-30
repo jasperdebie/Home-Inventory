@@ -675,6 +675,7 @@ function Dashboard({ now }: { now: Date }) {
                             <span className="min-w-0 flex-1">
                               <span className={`block truncate text-2xl font-semibold ${t.primary}`}>
                                 {item.title}
+                                {item.home_name ? ` · ${item.home_name}` : ''}
                               </span>
                               <span className={`block text-lg font-medium ${overdue ? t.red : t.amber}`}>
                                 {due.label}

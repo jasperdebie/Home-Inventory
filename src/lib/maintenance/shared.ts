@@ -23,6 +23,14 @@ export interface MaintenancePhoto {
   caption?: string | null;
 }
 
+export interface MaintenanceHome {
+  id: string;
+  name: string;
+  address: string | null;
+  sort_order: number;
+  created_at: string;
+}
+
 export interface MaintenanceInvoiceRef {
   id: string;
   title: string;
@@ -45,6 +53,8 @@ export interface MaintenanceLog {
 
 export interface MaintenanceItem {
   id: string;
+  home_id: string | null;
+  home_name: string | null;
   title: string;
   area: MaintenanceArea;
   interval_months: number;
@@ -60,6 +70,8 @@ export interface MaintenanceItem {
 
 export interface HouseProject {
   id: string;
+  home_id: string | null;
+  home_name: string | null;
   title: string;
   area: MaintenanceArea;
   status: ProjectStatus;
@@ -75,6 +87,7 @@ export interface HouseProject {
 }
 
 export interface MaintenanceSnapshot {
+  homes: MaintenanceHome[];
   items: MaintenanceItem[];
   projects: HouseProject[];
   invoices: MaintenanceInvoiceRef[];

@@ -8,6 +8,7 @@ import {
   MAINTENANCE_AREAS,
   todayKey,
   type MaintenanceArea,
+  type MaintenanceHome,
   type MaintenanceItem,
   type MaintenanceTemplate,
 } from '@/lib/maintenance/shared';
@@ -15,16 +16,19 @@ import type { MaintenanceItemInput } from '@/lib/maintenance/validate';
 import { uploadMaintenancePhoto } from '@/lib/maintenance/client';
 
 interface Props {
+  homes: MaintenanceHome[];
+  defaultHomeId: string | null;
   initial?: MaintenanceItem;
   template?: MaintenanceTemplate;
   onClose: () => void;
   onSave: (input: MaintenanceItemInput) => Promise<string | null>;
 }
 
-export function MaintenanceItemDialog({ initial, template, onClose, onSave }: Props) {
+export function MaintenanceItemDialog({ homes, defaultHomeId, initial, template, onClose, onSave }: Props) {
   const today = todayKey();
   const initInterval = initial?.interval_months ?? template?.interval_months ?? 12;
 
+  const [homeId, setHomeId] = useState<string>(initial?.home_id ?? defaultHomeId ?? homes[0]?.id ?? '');
   const [title, setTitle] = useState(initial?.title ?? template?.title ?? '');
   const [area, setArea] = useState<MaintenanceArea>(initial?.area ?? template?.area ?? 'general');
   const [intervalMonths, setIntervalMonths] = useState(String(initInterval));
@@ -100,6 +104,7 @@ export function MaintenanceItemDialog({ initial, template, onClose, onSave }: Pr
     setError(null);
     setSaving(true);
     const err = await onSave({
+      home_id: homeId || null,
       title: title.trim(),
       area,
       interval_months: interval,
@@ -138,6 +143,28 @@ export function MaintenanceItemDialog({ initial, template, onClose, onSave }: Pr
 
           {error && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+          )}
+
+          {homes.length > 0 && (
+            <div className="space-y-1">
+              <span className="text-xs font-semibold text-gray-700">Woning</span>
+              <div className="flex flex-wrap gap-1.5">
+                {homes.map((h) => (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => setHomeId(h.id)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      homeId === h.id
+                        ? 'border-slate-700 bg-slate-800 text-white'
+                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    🏠 {h.name}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
 
           <label className="block space-y-1">

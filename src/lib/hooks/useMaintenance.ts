@@ -1,21 +1,25 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { HouseProject, MaintenanceInvoiceRef, MaintenanceItem } from '@/lib/maintenance/shared';
-import type { HouseProjectInput, MaintenanceItemInput, MaintenanceLogInput } from '@/lib/maintenance/validate';
+import type { HouseProject, MaintenanceHome, MaintenanceInvoiceRef, MaintenanceItem } from '@/lib/maintenance/shared';
+import type { HouseProjectInput, MaintenanceHomeInput, MaintenanceItemInput, MaintenanceLogInput } from '@/lib/maintenance/validate';
 import {
   apiAddMaintenanceLog,
   apiCreateHouseProject,
+  apiCreateMaintenanceHome,
   apiCreateMaintenanceItem,
   apiDeleteHouseProject,
+  apiDeleteMaintenanceHome,
   apiDeleteMaintenanceItem,
   apiDeleteMaintenanceLog,
   apiFetchMaintenance,
   apiUpdateHouseProject,
+  apiUpdateMaintenanceHome,
   apiUpdateMaintenanceItem,
 } from '@/lib/maintenance/client';
 
 export function useMaintenance() {
+  const [homes, setHomes] = useState<MaintenanceHome[]>([]);
   const [items, setItems] = useState<MaintenanceItem[]>([]);
   const [projects, setProjects] = useState<HouseProject[]>([]);
   const [invoices, setInvoices] = useState<MaintenanceInvoiceRef[]>([]);
@@ -25,6 +29,7 @@ export function useMaintenance() {
   const reload = useCallback(async () => {
     const res = await apiFetchMaintenance();
     if (res.data) {
+      setHomes(res.data.homes);
       setItems(res.data.items);
       setProjects(res.data.projects);
       setInvoices(res.data.invoices);
@@ -40,6 +45,7 @@ export function useMaintenance() {
     void apiFetchMaintenance().then((res) => {
       if (cancelled) return;
       if (res.data) {
+        setHomes(res.data.homes);
         setItems(res.data.items);
         setProjects(res.data.projects);
         setInvoices(res.data.invoices);
@@ -52,6 +58,37 @@ export function useMaintenance() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  const createHome = useCallback(async (input: MaintenanceHomeInput): Promise<string | null> => {
+    const res = await apiCreateMaintenanceHome(input);
+    if (res.data) {
+      setHomes((prev) => [...prev, res.data!]);
+      return null;
+    }
+    return res.error ?? 'Woning opslaan mislukt';
+  }, []);
+
+  const updateHome = useCallback(async (id: string, input: MaintenanceHomeInput): Promise<string | null> => {
+    const res = await apiUpdateMaintenanceHome(id, input);
+    if (res.data) {
+      const updated = res.data;
+      setHomes((prev) => prev.map((h) => (h.id === id ? updated : h)));
+      setItems((prev) => prev.map((it) => (it.home_id === id ? { ...it, home_name: updated.name } : it)));
+      setProjects((prev) => prev.map((p) => (p.home_id === id ? { ...p, home_name: updated.name } : p)));
+      return null;
+    }
+    return res.error ?? 'Woning bijwerken mislukt';
+  }, []);
+
+  const deleteHome = useCallback(async (id: string): Promise<string | null> => {
+    const err = await apiDeleteMaintenanceHome(id);
+    if (!err) {
+      setHomes((prev) => prev.filter((h) => h.id !== id));
+      setItems((prev) => prev.map((it) => (it.home_id === id ? { ...it, home_id: null, home_name: null } : it)));
+      setProjects((prev) => prev.map((p) => (p.home_id === id ? { ...p, home_id: null, home_name: null } : p)));
+    }
+    return err;
   }, []);
 
   const createItem = useCallback(async (input: MaintenanceItemInput): Promise<string | null> => {
@@ -127,12 +164,16 @@ export function useMaintenance() {
   }, []);
 
   return {
+    homes,
     items,
     projects,
     invoices,
     loading,
     loadError,
     reload,
+    createHome,
+    updateHome,
+    deleteHome,
     createItem,
     updateItem,
     deleteItem,

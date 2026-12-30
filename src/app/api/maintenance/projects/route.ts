@@ -13,11 +13,11 @@ export async function POST(request: NextRequest) {
   try {
     const [row] = await sql<{ id: string }[]>`
       INSERT INTO house_projects (
-        title, area, status, priority, estimated_cost_eur, actual_cost_eur,
+        home_id, title, area, status, priority, estimated_cost_eur, actual_cost_eur,
         target_date, invoice_id, notes, photos
       )
       VALUES (
-        ${v.title}, ${v.area}, ${v.status}, ${v.priority}, ${v.estimated_cost_eur}, ${v.actual_cost_eur},
+        ${v.home_id}, ${v.title}, ${v.area}, ${v.status}, ${v.priority}, ${v.estimated_cost_eur}, ${v.actual_cost_eur},
         ${v.target_date}, ${v.invoice_id}, ${v.notes}, ${JSON.stringify(v.photos)}::jsonb
       )
       RETURNING id

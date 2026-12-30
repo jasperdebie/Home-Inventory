@@ -14,7 +14,13 @@ import {
   type ProjectStatus,
 } from './shared.ts';
 
+export interface MaintenanceHomeInput {
+  name: string;
+  address: string | null;
+}
+
 export interface MaintenanceItemInput {
+  home_id: string | null;
   title: string;
   area: MaintenanceArea;
   interval_months: number;
@@ -36,6 +42,7 @@ export interface MaintenanceLogInput {
 }
 
 export interface HouseProjectInput {
+  home_id: string | null;
   title: string;
   area: MaintenanceArea;
   status: ProjectStatus;
@@ -108,9 +115,27 @@ function parsePhotos(value: unknown): Result<MaintenancePhoto[]> {
   return { ok: true, value: out };
 }
 
+export function parseMaintenanceHomeInput(body: unknown): Result<MaintenanceHomeInput> {
+  if (typeof body !== 'object' || body === null) return fail('Ongeldige invoer');
+  const b = body as Record<string, unknown>;
+  const name = typeof b.name === 'string' ? b.name.trim() : '';
+  if (!name) return fail('Naam van de woning is verplicht');
+  if (name.length > 120) return fail('Naam is te lang (max. 120 tekens)');
+  return {
+    ok: true,
+    value: {
+      name,
+      address: parseOptionalText(b.address, 240),
+    },
+  };
+}
+
 export function parseMaintenanceItemInput(body: unknown): Result<MaintenanceItemInput> {
   if (typeof body !== 'object' || body === null) return fail('Ongeldige invoer');
   const b = body as Record<string, unknown>;
+
+  const homeId = parseOptionalUuid(b.home_id, 'woning');
+  if (!homeId.ok) return homeId;
 
   const title = typeof b.title === 'string' ? b.title.trim() : '';
   if (!title) return fail('Titel is verplicht');
@@ -141,6 +166,7 @@ export function parseMaintenanceItemInput(body: unknown): Result<MaintenanceItem
   return {
     ok: true,
     value: {
+      home_id: homeId.value,
       title,
       area: area as MaintenanceArea,
       interval_months: interval,
@@ -155,6 +181,7 @@ export function parseMaintenanceItemInput(body: unknown): Result<MaintenanceItem
 }
 
 const EDITABLE_ITEM_FIELDS = [
+  'home_id',
   'title',
   'area',
   'interval_months',
@@ -216,6 +243,9 @@ export function parseHouseProjectInput(body: unknown): Result<HouseProjectInput>
   if (typeof body !== 'object' || body === null) return fail('Ongeldige invoer');
   const b = body as Record<string, unknown>;
 
+  const homeId = parseOptionalUuid(b.home_id, 'woning');
+  if (!homeId.ok) return homeId;
+
   const title = typeof b.title === 'string' ? b.title.trim() : '';
   if (!title) return fail('Titel van het klusje is verplicht');
   if (title.length > 200) return fail('Titel is te lang (max. 200 tekens)');
@@ -250,6 +280,7 @@ export function parseHouseProjectInput(body: unknown): Result<HouseProjectInput>
   return {
     ok: true,
     value: {
+      home_id: homeId.value,
       title,
       area: area as MaintenanceArea,
       status: status as ProjectStatus,
@@ -265,6 +296,7 @@ export function parseHouseProjectInput(body: unknown): Result<HouseProjectInput>
 }
 
 const EDITABLE_PROJECT_FIELDS = [
+  'home_id',
   'title',
   'area',
   'status',

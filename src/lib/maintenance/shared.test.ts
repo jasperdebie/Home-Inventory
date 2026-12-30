@@ -14,6 +14,7 @@ import {
   applyHouseProjectPatch,
   applyMaintenanceItemPatch,
   parseHouseProjectInput,
+  parseMaintenanceHomeInput,
   parseMaintenanceItemInput,
   parseMaintenanceLogInput,
 } from './validate.ts';
@@ -21,6 +22,8 @@ import {
 function sampleItem(overrides: Partial<MaintenanceItem> = {}): MaintenanceItem {
   return {
     id: '11111111-1111-1111-1111-111111111111',
+    home_id: '55555555-5555-5555-5555-555555555555',
+    home_name: 'Woning 1',
     title: 'Ketelonderhoud',
     area: 'heating',
     interval_months: 24,
@@ -52,6 +55,8 @@ function sampleItem(overrides: Partial<MaintenanceItem> = {}): MaintenanceItem {
 function sampleProject(overrides: Partial<HouseProject> = {}): HouseProject {
   return {
     id: '33333333-3333-3333-3333-333333333333',
+    home_id: '55555555-5555-5555-5555-555555555555',
+    home_name: 'Woning 1',
     title: 'Tuinhuis schilderen',
     area: 'garden',
     status: 'planned',
@@ -146,4 +151,9 @@ test('parse and patch validators check fields and track removed Drive photos', (
   if (patchedProject.ok) {
     assert.deepEqual(patchedProject.value.removedPhotoUrls, ['/api/maintenance-files/9ZyXwVuTsRqPoNmLkJiHgFe.webp']);
   }
+
+  const okHome = parseMaintenanceHomeInput({ name: '  Waregem  ', address: 'Kerkstraat 1' });
+  assert.equal(okHome.ok, true);
+  if (okHome.ok) assert.equal(okHome.value.name, 'Waregem');
+  assert.equal(parseMaintenanceHomeInput({ name: '  ' }).ok, false);
 });

@@ -13,11 +13,11 @@ export async function POST(request: NextRequest) {
   try {
     const [row] = await sql<{ id: string }[]>`
       INSERT INTO maintenance_items (
-        title, area, interval_months, last_done_date, next_due_date,
+        home_id, title, area, interval_months, last_done_date, next_due_date,
         provider, estimated_cost_eur, notes, photo_url
       )
       VALUES (
-        ${v.title}, ${v.area}, ${v.interval_months}, ${v.last_done_date}, ${v.next_due_date},
+        ${v.home_id}, ${v.title}, ${v.area}, ${v.interval_months}, ${v.last_done_date}, ${v.next_due_date},
         ${v.provider}, ${v.estimated_cost_eur}, ${v.notes}, ${v.photo_url}
       )
       RETURNING id

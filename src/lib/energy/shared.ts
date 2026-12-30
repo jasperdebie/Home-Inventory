@@ -192,8 +192,8 @@ export const ENERGY_AUTOMATIONS = [
     key: 'peakBufferCharge',
     entityId: 'automation.energie_piekbuffer_bijladen_modbus_tcp',
     icon: '🔌',
-    label: 'Piekbuffer bijladen op grijze dagen (15:00)',
-    description: 'Laadt via Modbus TCP rustig bij op 800 W tot 40% als de zon < 1,5 kWh was en SOC < 25%. Stopt direct bij 40% of > 2,1 kW netafname.',
+    label: 'Piekbuffer bijladen op grijze dagen (05:30 & 15:00)',
+    description: 'Laadt via Modbus TCP rustig bij op 800 W tot 40% op grijze dagen: om 05:30 bij SOC < 30% (weer) en om 15:00 bij SOC < 25% (< 1,5 kWh zon). Zet daarna 0 W Piek-reserve aan en stopt direct bij 40%, > 2,1 kW of autoladen.',
   },
   {
     key: 'peakUnlock',

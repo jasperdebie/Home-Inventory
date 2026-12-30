@@ -46,6 +46,12 @@ const APPS = [
     h: 'text-indigo-900', p: 'text-indigo-700',
   },
   {
+    href: '/subscriptions', icon: '💳', title: 'Abonnementen',
+    text: 'Terugkerende kosten, maand-/jaartotaal en opzegwaarschuwingen.',
+    tile: 'border-lime-200 bg-lime-50 hover:bg-lime-100 hover:border-lime-300',
+    h: 'text-lime-900', p: 'text-lime-700',
+  },
+  {
     href: '/cookbook', icon: '🍳', title: 'Mijn kookboek',
     text: 'Beheer je persoonlijke receptenverzameling.',
     tile: 'border-orange-200 bg-orange-50 hover:bg-orange-100 hover:border-orange-300',

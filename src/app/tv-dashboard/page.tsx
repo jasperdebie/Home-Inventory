@@ -8,7 +8,14 @@ import { useShoppingList, type ShoppingGroup } from '@/lib/hooks/useShoppingList
 import { useShoppingItems } from '@/lib/hooks/useShoppingItems';
 import { useTasks } from '@/lib/hooks/useTasks';
 import { useWaste } from '@/lib/hooks/useWaste';
+import { useSubscriptions } from '@/lib/hooks/useSubscriptions';
 import { useToast } from '@/components/ui/Toast';
+import {
+  categoryMeta as subCategoryMeta,
+  formatEuro as formatSubEuro,
+  isRenewalAlert,
+  renewalAlertInfo,
+} from '@/lib/subscriptions/shared';
 import { categoryDef, compareTasks, dueGroup, dueLabel, type Task } from '@/lib/tasks/shared';
 import {
   DEFAULT_MORNING_CUTOFF_HOUR,
@@ -333,6 +340,7 @@ function Dashboard({ now }: { now: Date }) {
   const { items: adHocItems, refetch: refetchAdHoc } = useShoppingItems();
   const { tasks, refetch: refetchTasks, completeTask } = useTasks();
   const { waste, refetch: refetchWaste, acknowledge: acknowledgeWaste } = useWaste();
+  const { subscriptions, reload: refetchSubscriptions } = useSubscriptions();
   const { toast } = useToast();
   const [busyTaskIds, setBusyTaskIds] = useState<ReadonlySet<string>>(new Set());
   const [busyWasteKeys, setBusyWasteKeys] = useState<ReadonlySet<string>>(new Set());
@@ -352,9 +360,10 @@ function Dashboard({ now }: { now: Date }) {
       refetchAdHoc();
       refetchTasks();
       refetchWaste();
+      void refetchSubscriptions();
     }, REFRESH_INTERVAL_MS);
     return () => clearInterval(refresh);
-  }, [refetchPeople, refetchProducts, refetchShopping, refetchAdHoc, refetchTasks, refetchWaste]);
+  }, [refetchPeople, refetchProducts, refetchShopping, refetchAdHoc, refetchTasks, refetchWaste, refetchSubscriptions]);
 
   const openAdHoc = adHocItems.filter((i) => !i.is_checked);
   const stillToBuy = shoppingGroups.reduce((n, g) => n + g.items.filter((i) => !i.isBought).length, 0);
@@ -388,6 +397,15 @@ function Dashboard({ now }: { now: Date }) {
         })
         .sort(compareTasks),
     [tasks, todayKey],
+  );
+
+  const upcomingRenewals = useMemo(
+    () =>
+      subscriptions
+        .map((sub) => ({ sub, alert: renewalAlertInfo(sub, todayKey) }))
+        .filter((item) => isRenewalAlert(item.alert.level))
+        .sort((a, b) => (a.alert.daysUntilCancelBy ?? 999) - (b.alert.daysUntilCancelBy ?? 999)),
+    [subscriptions, todayKey],
   );
 
   const todoCount = activeWaste.length + dueTasks.length;
@@ -565,6 +583,41 @@ function Dashboard({ now }: { now: Date }) {
                         />
                       </li>
                     ))}
+                  </ul>
+                </div>
+              )}
+
+              {upcomingRenewals.length > 0 && (
+                <div className="landscape:col-span-2">
+                  <SectionTitle icon="💳" title="Verlengingen binnenkort" count={upcomingRenewals.length} t={t} />
+                  <ul className="grid grid-cols-1 gap-3 landscape:grid-cols-2">
+                    {upcomingRenewals.map(({ sub, alert }) => {
+                      const cat = subCategoryMeta(sub.category);
+                      const urgent = alert.level === 'overdue' || alert.level === 'urgent';
+                      return (
+                        <li key={`sub-${sub.id}`}>
+                          <Link
+                            href="/subscriptions"
+                            className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 transition-colors ${t.cardPlain} ${
+                              urgent ? 'border-orange-500' : 'border-amber-400'
+                            }`}
+                          >
+                            <span className="text-3xl">{cat.icon}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className={`block truncate text-2xl font-semibold ${t.primary}`}>
+                                {sub.name}
+                              </span>
+                              <span className={`block text-lg font-medium ${urgent ? t.orange : t.amber}`}>
+                                {alert.label}
+                              </span>
+                            </span>
+                            <span className={`whitespace-nowrap text-xl font-semibold tabular-nums ${t.muted}`}>
+                              {formatSubEuro(sub.amount_eur)}
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               )}

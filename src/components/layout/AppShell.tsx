@@ -19,13 +19,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isEnergy = pathname === '/energy' || pathname.startsWith('/energy/');
   const isGarmin = pathname === '/garmin' || pathname.startsWith('/garmin/');
   const isRestaurants = pathname === '/restaurants' || pathname.startsWith('/restaurants/');
+  const isSubscriptions = pathname === '/subscriptions' || pathname.startsWith('/subscriptions/');
   const isInvoices = pathname === '/invoices' || pathname.startsWith('/invoices/');
 
   if (isLogin || isLanding) {
     return <>{children}</>;
   }
 
-  if (isBookLibrary || isCookbook || isFoodDiary || isPeople || isTvDashboard || isTasks || isEnergy || isGarmin || isRestaurants || isInvoices) {
+  if (isBookLibrary || isCookbook || isFoodDiary || isPeople || isTvDashboard || isTasks || isEnergy || isGarmin || isRestaurants || isSubscriptions || isInvoices) {
     return <ToastProvider>{children}</ToastProvider>;
   }
 

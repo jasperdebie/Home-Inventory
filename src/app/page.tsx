@@ -52,6 +52,12 @@ const APPS = [
     h: 'text-lime-900', p: 'text-lime-700',
   },
   {
+    href: '/maintenance', icon: '🔧', title: 'Woningonderhoud',
+    text: 'Ketel, filters, tuin, onderhoudslogboek en klusjes-backlog.',
+    tile: 'border-slate-300 bg-slate-100 hover:bg-slate-200 hover:border-slate-400',
+    h: 'text-slate-900', p: 'text-slate-700',
+  },
+  {
     href: '/cookbook', icon: '🍳', title: 'Mijn kookboek',
     text: 'Beheer je persoonlijke receptenverzameling.',
     tile: 'border-orange-200 bg-orange-50 hover:bg-orange-100 hover:border-orange-300',

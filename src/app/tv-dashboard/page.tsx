@@ -9,6 +9,7 @@ import { useShoppingItems } from '@/lib/hooks/useShoppingItems';
 import { useTasks } from '@/lib/hooks/useTasks';
 import { useWaste } from '@/lib/hooks/useWaste';
 import { useSubscriptions } from '@/lib/hooks/useSubscriptions';
+import { useMaintenance } from '@/lib/hooks/useMaintenance';
 import { useToast } from '@/components/ui/Toast';
 import {
   categoryMeta as subCategoryMeta,
@@ -16,6 +17,11 @@ import {
   isRenewalAlert,
   renewalAlertInfo,
 } from '@/lib/subscriptions/shared';
+import {
+  areaMeta as maintenanceAreaMeta,
+  isMaintenanceAlert,
+  maintenanceDueInfo,
+} from '@/lib/maintenance/shared';
 import { categoryDef, compareTasks, dueGroup, dueLabel, type Task } from '@/lib/tasks/shared';
 import {
   DEFAULT_MORNING_CUTOFF_HOUR,
@@ -341,6 +347,7 @@ function Dashboard({ now }: { now: Date }) {
   const { tasks, refetch: refetchTasks, completeTask } = useTasks();
   const { waste, refetch: refetchWaste, acknowledge: acknowledgeWaste } = useWaste();
   const { subscriptions, reload: refetchSubscriptions } = useSubscriptions();
+  const { items: maintenanceItems, reload: refetchMaintenance } = useMaintenance();
   const { toast } = useToast();
   const [busyTaskIds, setBusyTaskIds] = useState<ReadonlySet<string>>(new Set());
   const [busyWasteKeys, setBusyWasteKeys] = useState<ReadonlySet<string>>(new Set());
@@ -361,9 +368,10 @@ function Dashboard({ now }: { now: Date }) {
       refetchTasks();
       refetchWaste();
       void refetchSubscriptions();
+      void refetchMaintenance();
     }, REFRESH_INTERVAL_MS);
     return () => clearInterval(refresh);
-  }, [refetchPeople, refetchProducts, refetchShopping, refetchAdHoc, refetchTasks, refetchWaste, refetchSubscriptions]);
+  }, [refetchPeople, refetchProducts, refetchShopping, refetchAdHoc, refetchTasks, refetchWaste, refetchSubscriptions, refetchMaintenance]);
 
   const openAdHoc = adHocItems.filter((i) => !i.is_checked);
   const stillToBuy = shoppingGroups.reduce((n, g) => n + g.items.filter((i) => !i.isBought).length, 0);
@@ -406,6 +414,15 @@ function Dashboard({ now }: { now: Date }) {
         .filter((item) => isRenewalAlert(item.alert.level))
         .sort((a, b) => (a.alert.daysUntilCancelBy ?? 999) - (b.alert.daysUntilCancelBy ?? 999)),
     [subscriptions, todayKey],
+  );
+
+  const upcomingMaintenance = useMemo(
+    () =>
+      maintenanceItems
+        .map((item) => ({ item, due: maintenanceDueInfo(item, todayKey) }))
+        .filter((entry) => isMaintenanceAlert(entry.due.status))
+        .sort((a, b) => a.due.daysUntil - b.due.daysUntil),
+    [maintenanceItems, todayKey],
   );
 
   const todoCount = activeWaste.length + dueTasks.length;
@@ -613,6 +630,38 @@ function Dashboard({ now }: { now: Date }) {
                             </span>
                             <span className={`whitespace-nowrap text-xl font-semibold tabular-nums ${t.muted}`}>
                               {formatSubEuro(sub.amount_eur)}
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              {upcomingMaintenance.length > 0 && (
+                <div className="landscape:col-span-2">
+                  <SectionTitle icon="🔧" title="Onderhoud binnenkort" count={upcomingMaintenance.length} t={t} />
+                  <ul className="grid grid-cols-1 gap-3 landscape:grid-cols-2">
+                    {upcomingMaintenance.map(({ item, due }) => {
+                      const area = maintenanceAreaMeta(item.area);
+                      const overdue = due.status === 'overdue';
+                      return (
+                        <li key={`maint-${item.id}`}>
+                          <Link
+                            href="/maintenance"
+                            className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 transition-colors ${t.cardPlain} ${
+                              overdue ? 'border-red-500' : 'border-amber-400'
+                            }`}
+                          >
+                            <span className="text-3xl">{area.icon}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className={`block truncate text-2xl font-semibold ${t.primary}`}>
+                                {item.title}
+                              </span>
+                              <span className={`block text-lg font-medium ${overdue ? t.red : t.amber}`}>
+                                {due.label}
+                              </span>
                             </span>
                           </Link>
                         </li>

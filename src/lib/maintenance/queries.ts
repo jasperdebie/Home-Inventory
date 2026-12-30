@@ -6,8 +6,30 @@ import {
   type MaintenanceHome,
   type MaintenanceInvoiceRef,
   type MaintenanceItem,
+  type MaintenancePhoto,
   type MaintenanceSnapshot,
 } from '@/lib/maintenance/shared';
+
+function parsePhotoArray(raw: unknown): MaintenancePhoto[] {
+  if (Array.isArray(raw)) return raw as MaintenancePhoto[];
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as MaintenancePhoto[]) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function normalizeProject(row: HouseProject): HouseProject {
+  return { ...row, photos: parsePhotoArray(row.photos) };
+}
+
+function normalizeItem(row: MaintenanceItem): MaintenanceItem {
+  return { ...row, logs: Array.isArray(row.logs) ? row.logs : [] };
+}
 
 function itemColumns() {
   return sql`
@@ -75,12 +97,13 @@ export async function findMaintenanceHome(id: string): Promise<MaintenanceHome |
 }
 
 export async function findMaintenanceItems(): Promise<MaintenanceItem[]> {
-  return sql<MaintenanceItem[]>`
+  const rows = await sql<MaintenanceItem[]>`
     SELECT ${itemColumns()}
     FROM maintenance_items m
     LEFT JOIN maintenance_homes h ON h.id = m.home_id
     ORDER BY m.next_due_date ASC, m.title ASC
   `;
+  return rows.map(normalizeItem);
 }
 
 export async function findMaintenanceItem(id: string): Promise<MaintenanceItem | null> {
@@ -90,17 +113,18 @@ export async function findMaintenanceItem(id: string): Promise<MaintenanceItem |
     LEFT JOIN maintenance_homes h ON h.id = m.home_id
     WHERE m.id = ${id}
   `;
-  return row ?? null;
+  return row ? normalizeItem(row) : null;
 }
 
 export async function findHouseProjects(): Promise<HouseProject[]> {
-  return sql<HouseProject[]>`
+  const rows = await sql<HouseProject[]>`
     SELECT ${projectColumns()}
     FROM house_projects p
     LEFT JOIN maintenance_homes h ON h.id = p.home_id
     LEFT JOIN invoices inv ON inv.id = p.invoice_id
     ORDER BY p.created_at DESC, p.title ASC
   `;
+  return rows.map(normalizeProject);
 }
 
 export async function findHouseProject(id: string): Promise<HouseProject | null> {
@@ -111,7 +135,7 @@ export async function findHouseProject(id: string): Promise<HouseProject | null>
     LEFT JOIN invoices inv ON inv.id = p.invoice_id
     WHERE p.id = ${id}
   `;
-  return row ?? null;
+  return row ? normalizeProject(row) : null;
 }
 
 export async function findInvoiceRefs(): Promise<MaintenanceInvoiceRef[]> {

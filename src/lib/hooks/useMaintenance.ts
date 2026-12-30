@@ -18,6 +18,27 @@ import {
   apiUpdateMaintenanceItem,
 } from '@/lib/maintenance/client';
 
+function safePhotos(raw: unknown) {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function safeProject(p: HouseProject): HouseProject {
+  return { ...p, photos: safePhotos(p.photos) };
+}
+
+function safeItem(it: MaintenanceItem): MaintenanceItem {
+  return { ...it, logs: Array.isArray(it.logs) ? it.logs : [] };
+}
+
 export function useMaintenance() {
   const [homes, setHomes] = useState<MaintenanceHome[]>([]);
   const [items, setItems] = useState<MaintenanceItem[]>([]);
@@ -29,10 +50,10 @@ export function useMaintenance() {
   const reload = useCallback(async () => {
     const res = await apiFetchMaintenance();
     if (res.data) {
-      setHomes(res.data.homes);
-      setItems(res.data.items);
-      setProjects(res.data.projects);
-      setInvoices(res.data.invoices);
+      setHomes(Array.isArray(res.data.homes) ? res.data.homes : []);
+      setItems(Array.isArray(res.data.items) ? res.data.items.map(safeItem) : []);
+      setProjects(Array.isArray(res.data.projects) ? res.data.projects.map(safeProject) : []);
+      setInvoices(Array.isArray(res.data.invoices) ? res.data.invoices : []);
       setLoadError(false);
     } else {
       setLoadError(true);
@@ -45,10 +66,10 @@ export function useMaintenance() {
     void apiFetchMaintenance().then((res) => {
       if (cancelled) return;
       if (res.data) {
-        setHomes(res.data.homes);
-        setItems(res.data.items);
-        setProjects(res.data.projects);
-        setInvoices(res.data.invoices);
+        setHomes(Array.isArray(res.data.homes) ? res.data.homes : []);
+        setItems(Array.isArray(res.data.items) ? res.data.items.map(safeItem) : []);
+        setProjects(Array.isArray(res.data.projects) ? res.data.projects.map(safeProject) : []);
+        setInvoices(Array.isArray(res.data.invoices) ? res.data.invoices : []);
         setLoadError(false);
       } else {
         setLoadError(true);
@@ -94,7 +115,7 @@ export function useMaintenance() {
   const createItem = useCallback(async (input: MaintenanceItemInput): Promise<string | null> => {
     const res = await apiCreateMaintenanceItem(input);
     if (res.data) {
-      setItems((prev) => [res.data!, ...prev]);
+      setItems((prev) => [safeItem(res.data!), ...prev]);
       return null;
     }
     return res.error ?? 'Opslaan mislukt';
@@ -104,7 +125,7 @@ export function useMaintenance() {
     async (id: string, patch: Partial<MaintenanceItemInput>): Promise<string | null> => {
       const res = await apiUpdateMaintenanceItem(id, patch);
       if (res.data) {
-        setItems((prev) => prev.map((it) => (it.id === id ? res.data! : it)));
+        setItems((prev) => prev.map((it) => (it.id === id ? safeItem(res.data!) : it)));
         return null;
       }
       return res.error ?? 'Bijwerken mislukt';
@@ -121,7 +142,7 @@ export function useMaintenance() {
   const addLog = useCallback(async (itemId: string, input: MaintenanceLogInput): Promise<string | null> => {
     const res = await apiAddMaintenanceLog(itemId, input);
     if (res.data) {
-      setItems((prev) => prev.map((it) => (it.id === itemId ? res.data! : it)));
+      setItems((prev) => prev.map((it) => (it.id === itemId ? safeItem(res.data!) : it)));
       return null;
     }
     return res.error ?? 'Log opslaan mislukt';
@@ -130,7 +151,7 @@ export function useMaintenance() {
   const deleteLog = useCallback(async (itemId: string, logId: string): Promise<string | null> => {
     const res = await apiDeleteMaintenanceLog(itemId, logId);
     if (res.data) {
-      setItems((prev) => prev.map((it) => (it.id === itemId ? res.data! : it)));
+      setItems((prev) => prev.map((it) => (it.id === itemId ? safeItem(res.data!) : it)));
       return null;
     }
     return res.error ?? 'Log verwijderen mislukt';
@@ -139,7 +160,7 @@ export function useMaintenance() {
   const createProject = useCallback(async (input: HouseProjectInput): Promise<string | null> => {
     const res = await apiCreateHouseProject(input);
     if (res.data) {
-      setProjects((prev) => [res.data!, ...prev]);
+      setProjects((prev) => [safeProject(res.data!), ...prev]);
       return null;
     }
     return res.error ?? 'Klusje opslaan mislukt';
@@ -149,7 +170,7 @@ export function useMaintenance() {
     async (id: string, patch: Partial<HouseProjectInput>): Promise<string | null> => {
       const res = await apiUpdateHouseProject(id, patch);
       if (res.data) {
-        setProjects((prev) => prev.map((p) => (p.id === id ? res.data! : p)));
+        setProjects((prev) => prev.map((p) => (p.id === id ? safeProject(res.data!) : p)));
         return null;
       }
       return res.error ?? 'Klusje bijwerken mislukt';

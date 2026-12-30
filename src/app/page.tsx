@@ -58,6 +58,12 @@ const APPS = [
     h: 'text-slate-900', p: 'text-slate-700',
   },
   {
+    href: '/travel-videos', icon: '🎬', title: 'Reisfilmpjes',
+    text: 'Bekijk en download jullie reisvideo’s uit Google Drive met vlotte buffering.',
+    tile: 'border-cyan-200 bg-cyan-50 hover:bg-cyan-100 hover:border-cyan-300',
+    h: 'text-cyan-900', p: 'text-cyan-700',
+  },
+  {
     href: '/cookbook', icon: '🍳', title: 'Mijn kookboek',
     text: 'Beheer je persoonlijke receptenverzameling.',
     tile: 'border-orange-200 bg-orange-50 hover:bg-orange-100 hover:border-orange-300',

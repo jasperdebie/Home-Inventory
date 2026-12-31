@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { parseRestaurantInput } from '@/lib/restaurants/validate';
 import { findRestaurant, findRestaurants } from '@/lib/restaurants/queries';
+import { geocodeRestaurant } from '@/lib/restaurants/geocode';
 
 export const runtime = 'nodejs';
 
@@ -19,10 +20,26 @@ export async function POST(request: NextRequest) {
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const v = parsed.value;
 
+  let latitude = v.latitude;
+  let longitude = v.longitude;
+  if ((latitude === null || longitude === null) && v.city) {
+    const geo = await geocodeRestaurant(v.name, v.city);
+    if (geo) {
+      latitude = geo.latitude;
+      longitude = geo.longitude;
+    }
+  }
+
   try {
     const [row] = await sql<{ id: string }[]>`
-      INSERT INTO restaurants (name, status, city, cuisine, price_range, website, notes, score_person_1, score_person_2)
-      VALUES (${v.name}, ${v.status}, ${v.city}, ${v.cuisine}, ${v.price_range}, ${v.website}, ${v.notes}, ${v.score_person_1}, ${v.score_person_2})
+      INSERT INTO restaurants (
+        name, status, city, cuisine, price_range, website, notes,
+        score_person_1, score_person_2, latitude, longitude
+      )
+      VALUES (
+        ${v.name}, ${v.status}, ${v.city}, ${v.cuisine}, ${v.price_range}, ${v.website}, ${v.notes},
+        ${v.score_person_1}, ${v.score_person_2}, ${latitude}, ${longitude}
+      )
       RETURNING id
     `;
     return NextResponse.json(await findRestaurant(row.id), { status: 201 });

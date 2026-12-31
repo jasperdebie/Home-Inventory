@@ -37,6 +37,8 @@ export interface Restaurant {
   notes: string | null;
   score_person_1: number | null;
   score_person_2: number | null;
+  latitude: number | null;
+  longitude: number | null;
   created_at: string;
   visits: RestaurantVisit[];
 }

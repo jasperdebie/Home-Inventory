@@ -23,6 +23,8 @@ export interface RestaurantInput {
   notes: string | null;
   score_person_1: number | null;
   score_person_2: number | null;
+  latitude: number | null;
+  longitude: number | null;
 }
 
 export interface VisitInput {
@@ -47,6 +49,8 @@ const EDITABLE_RESTAURANT_FIELDS = [
   'notes',
   'score_person_1',
   'score_person_2',
+  'latitude',
+  'longitude',
 ] as const;
 
 function parseOptionalText(value: unknown, maxLen: number): string | null {
@@ -110,6 +114,13 @@ function parseCuisineField(value: unknown): string | null {
   return null;
 }
 
+function parseCoord(value: unknown, min: number, max: number, label: string): Result<number | null> {
+  if (value === null || value === undefined || value === '') return { ok: true, value: null };
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < min || n > max) return fail(`Ongeldige ${label}`);
+  return { ok: true, value: n };
+}
+
 export function parseRestaurantInput(body: unknown): Result<RestaurantInput> {
   if (typeof body !== 'object' || body === null) return fail('Ongeldige invoer');
   const b = body as Record<string, unknown>;
@@ -133,6 +144,11 @@ export function parseRestaurantInput(body: unknown): Result<RestaurantInput> {
   const score2 = parseScore(b.score_person_2, 'Score 2');
   if (!score2.ok) return score2;
 
+  const lat = parseCoord(b.latitude, -90, 90, 'breedtegraad');
+  if (!lat.ok) return lat;
+  const lon = parseCoord(b.longitude, -180, 180, 'lengtegraad');
+  if (!lon.ok) return lon;
+
   return {
     ok: true,
     value: {
@@ -145,6 +161,8 @@ export function parseRestaurantInput(body: unknown): Result<RestaurantInput> {
       notes: parseOptionalText(b.notes, 2000),
       score_person_1: score1.value,
       score_person_2: score2.value,
+      latitude: lat.value,
+      longitude: lon.value,
     },
   };
 }

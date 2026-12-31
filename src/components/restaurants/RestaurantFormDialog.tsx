@@ -93,6 +93,8 @@ export function RestaurantFormDialog({ initial, cuisineSuggestions = [], names, 
       notes: notes.trim() || null,
       score_person_1: s1,
       score_person_2: s2,
+      latitude: initial?.latitude ?? null,
+      longitude: initial?.longitude ?? null,
     });
     setSaving(false);
     if (err) {

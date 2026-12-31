@@ -13,6 +13,7 @@ function restaurantColumns() {
     r.id, r.name, r.status, r.city, r.cuisine, r.price_range, r.website, r.notes,
     r.score_person_1::float8 AS score_person_1,
     r.score_person_2::float8 AS score_person_2,
+    r.latitude, r.longitude,
     r.created_at,
     COALESCE(
       (

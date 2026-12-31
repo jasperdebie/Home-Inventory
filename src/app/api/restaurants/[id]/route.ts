@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@/lib/db';
 import { applyRestaurantPatch, isUuid } from '@/lib/restaurants/validate';
 import { deleteRestaurantPhotos, findRestaurant } from '@/lib/restaurants/queries';
+import { geocodeRestaurant } from '@/lib/restaurants/geocode';
 
 export const runtime = 'nodejs';
 
@@ -36,6 +37,20 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
     const v = parsed.value;
 
+    const coordsChangedExplicitly =
+      v.latitude !== current.latitude || v.longitude !== current.longitude;
+    const locationChanged = v.name !== current.name || v.city !== current.city;
+    let latitude = v.latitude;
+    let longitude = v.longitude;
+
+    if (!coordsChangedExplicitly && v.city && (locationChanged || latitude === null || longitude === null)) {
+      const geo = await geocodeRestaurant(v.name, v.city);
+      if (geo) {
+        latitude = geo.latitude;
+        longitude = geo.longitude;
+      }
+    }
+
     await sql`
       UPDATE restaurants SET
         name = ${v.name},
@@ -46,7 +61,9 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
         website = ${v.website},
         notes = ${v.notes},
         score_person_1 = ${v.score_person_1},
-        score_person_2 = ${v.score_person_2}
+        score_person_2 = ${v.score_person_2},
+        latitude = ${latitude},
+        longitude = ${longitude}
       WHERE id = ${id}
     `;
     return NextResponse.json(await findRestaurant(id));

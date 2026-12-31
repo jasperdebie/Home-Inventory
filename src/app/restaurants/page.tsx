@@ -2,12 +2,22 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { useRestaurants } from '@/lib/hooks/useRestaurants';
 import { RestaurantFormDialog } from '@/components/restaurants/RestaurantFormDialog';
+
+const RestaurantsMap = dynamic(() => import('@/components/restaurants/RestaurantsMap'), {
+  ssr: false,
+  loading: () => (
+    <Card className="py-12 flex justify-center">
+      <Spinner size="lg" />
+    </Card>
+  ),
+});
 import {
   readRestaurantNames,
   saveRestaurantNames,
@@ -46,12 +56,14 @@ function scoreBadgeTone(score: number | null): string {
 }
 
 export default function RestaurantsPage() {
-  const { restaurants, loading, loadError, createRestaurant } = useRestaurants();
+  const { restaurants, loading, loadError, reload, createRestaurant } = useRestaurants();
   const { toast } = useToast();
   const [names, setNames] = useState<RestaurantNames>(readRestaurantNames);
   const [editingNames, setEditingNames] = useState(false);
   const [draftNames, setDraftNames] = useState<RestaurantNames>(names);
   const [formOpen, setFormOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const [geocoding, setGeocoding] = useState(false);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [cuisineFilter, setCuisineFilter] = useState<string>('all');
@@ -91,6 +103,41 @@ export default function RestaurantsPage() {
       ),
     [restaurants, statusFilter, cuisineFilter, query, sort],
   );
+
+  const missingCoordsCount = useMemo(
+    () =>
+      restaurants.filter(
+        (r) => (r.latitude === null || r.longitude === null) && Boolean(r.city?.trim()),
+      ).length,
+    [restaurants],
+  );
+
+  const mappedVisibleCount = useMemo(
+    () => visible.filter((r) => r.latitude !== null && r.longitude !== null).length,
+    [visible],
+  );
+
+  const handleGeocodeMissing = async () => {
+    setGeocoding(true);
+    try {
+      const res = await fetch('/api/restaurants/geocode-missing', { method: 'POST' });
+      const body = (await res.json().catch(() => ({}))) as { updated?: number; error?: string };
+      if (!res.ok) {
+        toast(body.error ?? 'Locaties opzoeken mislukt', 'error');
+      } else {
+        await reload();
+        toast(
+          body.updated
+            ? `${body.updated} ${body.updated === 1 ? 'locatie' : 'locaties'} op de kaart gezet!`
+            : 'Geen nieuwe locaties gevonden',
+        );
+      }
+    } catch {
+      toast('Geen verbinding', 'error');
+    } finally {
+      setGeocoding(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -213,17 +260,40 @@ export default function RestaurantsPage() {
               placeholder="Zoek op restaurant, stad, keuken of gerecht…"
               className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-pink-500"
             />
-            <div className="flex flex-wrap gap-2">
-              {STATUS_FILTERS.map((f) => (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                {STATUS_FILTERS.map((f) => (
+                  <button
+                    key={f.value}
+                    type="button"
+                    onClick={() => setStatusFilter(f.value)}
+                    className={chipClass(statusFilter === f.value)}
+                  >
+                    {f.label} ({counts[f.value]})
+                  </button>
+                ))}
+              </div>
+
+              <div className="inline-flex rounded-xl border border-gray-200 bg-white p-0.5 text-xs font-semibold">
                 <button
-                  key={f.value}
                   type="button"
-                  onClick={() => setStatusFilter(f.value)}
-                  className={chipClass(statusFilter === f.value)}
+                  onClick={() => setViewMode('list')}
+                  className={`rounded-lg px-3 py-1.5 transition-colors ${
+                    viewMode === 'list' ? 'bg-pink-600 text-white' : 'text-gray-600 hover:text-gray-900'
+                  }`}
                 >
-                  {f.label} ({counts[f.value]})
+                  📋 Lijst
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setViewMode('map')}
+                  className={`rounded-lg px-3 py-1.5 transition-colors ${
+                    viewMode === 'map' ? 'bg-pink-600 text-white' : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  🗺️ Kaart
+                </button>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-sm text-gray-600">
               <label className="flex items-center gap-1.5">
@@ -282,6 +352,29 @@ export default function RestaurantsPage() {
           <Card className="py-8 text-center">
             <p className="text-sm text-gray-500">Geen restaurants gevonden met deze filters.</p>
           </Card>
+        ) : viewMode === 'map' ? (
+          <div className="space-y-3">
+            {missingCoordsCount > 0 && (
+              <Card className="border-pink-200 bg-white p-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-gray-700">
+                  📍 <strong>{missingCoordsCount}</strong>{' '}
+                  {missingCoordsCount === 1 ? 'restaurant heeft' : 'restaurants hebben'} nog geen GPS-locatie op de kaart.
+                </p>
+                <Button
+                  size="sm"
+                  loading={geocoding}
+                  onClick={() => void handleGeocodeMissing()}
+                  className="bg-pink-600 hover:bg-pink-700 text-xs"
+                >
+                  Locaties opzoeken
+                </Button>
+              </Card>
+            )}
+            <RestaurantsMap restaurants={visible} names={names} />
+            <p className="text-[11px] text-gray-500 text-center">
+              {mappedVisibleCount} van {visible.length} gefilterde restaurants zichtbaar op de kaart (op basis van naam &amp; stad via OpenStreetMap).
+            </p>
+          </div>
         ) : (
           <div className="space-y-3">
             {visible.map((r) => {

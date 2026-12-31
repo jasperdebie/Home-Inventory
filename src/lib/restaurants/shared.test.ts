@@ -34,6 +34,8 @@ function sampleRestaurant(overrides: Partial<Restaurant> = {}): Restaurant {
     notes: 'Vooraf reserveren',
     score_person_1: 8.5,
     score_person_2: 9,
+    latitude: 51.0543,
+    longitude: 3.7174,
     created_at: '2026-12-20T12:00:00Z',
     visits: [
       {

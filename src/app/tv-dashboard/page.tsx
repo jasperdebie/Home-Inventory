@@ -163,12 +163,16 @@ function EmptyState({ text, t }: { text: string; t: Theme }) {
   return <p className={`rounded-2xl border border-dashed px-6 py-8 text-xl ${t.empty}`}>{text}</p>;
 }
 
+function CompactEmptyState({ text, t }: { text: string; t: Theme }) {
+  return <p className={`rounded-2xl border border-dashed px-5 py-4 text-lg ${t.empty}`}>{text}</p>;
+}
+
 function SectionTitle({ icon, title, count, t }: { icon: string; title: string; count: number; t: Theme }) {
   return (
-    <h2 className={`mb-4 flex items-center gap-3 text-2xl font-semibold ${t.heading}`}>
+    <h2 className={`mb-3 flex items-center gap-2.5 text-xl font-semibold ${t.heading}`}>
       <span>{icon}</span>
       <span>{title}</span>
-      {count > 0 && <span className={`rounded-full px-3 py-0.5 text-base font-medium ${t.badge}`}>{count}</span>}
+      {count > 0 && <span className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${t.badge}`}>{count}</span>}
     </h2>
   );
 }
@@ -179,21 +183,21 @@ function BirthdayCard({ entry, age, t }: { entry: UpcomingEntry; age: number | n
   return (
     <Link
       href={`/people/${entry.personId}`}
-      className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 transition-colors ${
+      className={`flex items-center gap-3.5 rounded-2xl border-l-4 px-4 py-3 transition-colors ${
         isToday ? t.birthdayToday : isSoon ? t.birthdaySoon : t.card
       }`}
     >
-      <span className={isToday ? 'text-5xl' : 'text-3xl'}>{isToday ? '🎉' : '🎂'}</span>
+      <span className={isToday ? 'text-4xl' : 'text-2xl'}>{isToday ? '🎉' : '🎂'}</span>
       <span className="min-w-0 flex-1">
-        <span className={`block truncate font-semibold ${isToday ? `text-3xl ${t.strong}` : `text-2xl ${t.primary}`}`}>
+        <span className={`block truncate font-semibold ${isToday ? `text-2xl ${t.strong}` : `text-xl ${t.primary}`}`}>
           {entry.personName}
         </span>
-        <span className={`block text-lg ${t.muted}`}>
+        <span className={`block text-base ${t.muted}`}>
           {isToday ? 'Vandaag jarig!' : formatShortDate(entry.nextDate)}
           {age !== null && ` · wordt ${age}`}
         </span>
       </span>
-      <span className={`whitespace-nowrap text-xl font-medium ${isToday || isSoon ? t.rose : t.muted}`}>
+      <span className={`whitespace-nowrap text-lg font-medium ${isToday || isSoon ? t.rose : t.muted}`}>
         {isToday ? '' : relativeDayLabel(entry.daysUntil)}
       </span>
     </Link>
@@ -206,16 +210,16 @@ function BringCard({ entry, t }: { entry: UpcomingEntry; t: Theme }) {
   return (
     <Link
       href={`/people/${entry.personId}`}
-      className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 transition-colors ${
+      className={`flex items-center gap-3.5 rounded-2xl border-l-4 px-4 py-3 transition-colors ${
         urgent ? t.bringUrgent : t.card
       }`}
     >
-      <span className="text-3xl">🎒</span>
+      <span className="text-2xl">🎒</span>
       <span className="min-w-0 flex-1">
-        <span className={`line-clamp-2 text-2xl font-semibold leading-tight ${t.primary}`}>{entry.label}</span>
-        <span className={`block text-lg ${t.muted}`}>voor {entry.personName}</span>
+        <span className={`line-clamp-2 text-xl font-semibold leading-tight ${t.primary}`}>{entry.label}</span>
+        <span className={`block text-base ${t.muted}`}>voor {entry.personName}</span>
       </span>
-      <span className={`whitespace-nowrap text-xl font-medium ${overdue ? t.red : urgent ? t.amber : t.muted}`}>
+      <span className={`whitespace-nowrap text-lg font-medium ${overdue ? t.red : urgent ? t.amber : t.muted}`}>
         {relativeDayLabel(entry.daysUntil)}
       </span>
     </Link>
@@ -225,18 +229,18 @@ function BringCard({ entry, t }: { entry: UpcomingEntry; t: Theme }) {
 function TaskCard({ task, today, busy, onDone, t }: { task: Task; today: string; busy: boolean; onDone: () => void; t: Theme }) {
   const overdue = dueGroup(task.next_due, today) === 'overdue';
   return (
-    <div className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 ${overdue ? `border-red-500 ${t.cardPlain}` : t.card}`}>
-      <span className="text-3xl">{categoryDef(task.category).icon}</span>
+    <div className={`flex items-center gap-3.5 rounded-2xl border-l-4 px-4 py-3 ${overdue ? `border-red-500 ${t.cardPlain}` : t.card}`}>
+      <span className="text-2xl">{categoryDef(task.category).icon}</span>
       <Link href={`/tasks/${task.id}`} className="min-w-0 flex-1">
-        <span className={`block truncate text-2xl font-semibold ${t.primary}`}>{task.title}</span>
-        <span className={`block text-lg font-medium ${overdue ? t.red : t.muted}`}>{dueLabel(task.next_due, today)}</span>
+        <span className={`block truncate text-xl font-semibold ${t.primary}`}>{task.title}</span>
+        <span className={`block text-base font-medium ${overdue ? t.red : t.muted}`}>{dueLabel(task.next_due, today)}</span>
       </Link>
       <button
         type="button"
         onClick={onDone}
         disabled={busy}
         aria-label={`${task.title} gedaan`}
-        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-teal-600 text-3xl text-white hover:bg-teal-700 disabled:opacity-40"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-600 text-2xl text-white hover:bg-teal-700 disabled:opacity-40"
       >
         ✓
       </button>
@@ -260,15 +264,15 @@ function WasteCard({
   const isToday = item.date === today;
   return (
     <div
-      className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 ${t.cardPlain}`}
+      className={`flex items-center gap-3.5 rounded-2xl border-l-4 px-4 py-3 ${t.cardPlain}`}
       style={{ borderLeftColor: item.color ?? '#14b8a6' }}
     >
-      <span className="text-3xl">{wasteIcon(item.fractionName)}</span>
+      <span className="text-2xl">{wasteIcon(item.fractionName)}</span>
       <div className="min-w-0 flex-1">
-        <span className={`block truncate text-2xl font-semibold ${t.primary}`}>
+        <span className={`block truncate text-xl font-semibold ${t.primary}`}>
           {item.fractionName} buitenzetten
         </span>
-        <span className={`block text-lg font-medium ${isToday ? t.amber : t.muted}`}>
+        <span className={`block text-base font-medium ${isToday ? t.amber : t.muted}`}>
           {wasteDueLabel(item.date, today, item.exceptionReason)}
         </span>
       </div>
@@ -277,7 +281,7 @@ function WasteCard({
         onClick={onAck}
         disabled={busy}
         aria-label={`${item.fractionName} staat buiten`}
-        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-teal-600 text-3xl text-white hover:bg-teal-700 disabled:opacity-40"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-600 text-2xl text-white hover:bg-teal-700 disabled:opacity-40"
       >
         ✓
       </button>
@@ -442,6 +446,66 @@ function Dashboard({ now }: { now: Date }) {
     [vouchers, todayKey],
   );
 
+  // Combineert alle 30-dagen waarschuwingen (abonnementen, woningonderhoud, kadobonnen) op urgentie in één rustig blok.
+  const upcomingAlerts = useMemo(() => {
+    type AlertItem = {
+      key: string;
+      href: string;
+      icon: string;
+      title: string;
+      subtitle: string;
+      meta?: string;
+      days: number;
+      severity: 'red' | 'orange' | 'amber';
+    };
+    const list: AlertItem[] = [];
+
+    for (const { sub, alert } of upcomingRenewals) {
+      const cat = subCategoryMeta(sub.category);
+      const severity = alert.level === 'overdue' ? 'red' : alert.level === 'urgent' ? 'orange' : 'amber';
+      list.push({
+        key: `sub-${sub.id}`,
+        href: '/subscriptions',
+        icon: cat.icon,
+        title: sub.name,
+        subtitle: alert.label,
+        meta: formatSubEuro(sub.amount_eur),
+        days: alert.daysUntilCancelBy ?? 999,
+        severity,
+      });
+    }
+
+    for (const { item, due } of upcomingMaintenance) {
+      const area = maintenanceAreaMeta(item.area);
+      const severity = due.status === 'overdue' ? 'red' : due.daysUntil <= 7 ? 'orange' : 'amber';
+      list.push({
+        key: `maint-${item.id}`,
+        href: '/maintenance',
+        icon: area.icon,
+        title: item.home_name ? `${item.title} · ${item.home_name}` : item.title,
+        subtitle: due.label,
+        days: due.daysUntil,
+        severity,
+      });
+    }
+
+    for (const { voucher, info } of expiringVouchers) {
+      const severity = info.level === 'overdue' ? 'red' : info.level === 'urgent' ? 'orange' : 'amber';
+      list.push({
+        key: `voucher-${voucher.id}`,
+        href: '/vouchers',
+        icon: '🎟️',
+        title: voucher.store,
+        subtitle: info.label,
+        meta: voucher.remaining_amount_eur !== null ? formatVoucherEuro(voucher.remaining_amount_eur) : undefined,
+        days: info.daysLeft ?? 999,
+        severity,
+      });
+    }
+
+    return list.sort((a, b) => a.days - b.days);
+  }, [upcomingRenewals, upcomingMaintenance, expiringVouchers]);
+
   const todoCount = activeWaste.length + dueTasks.length;
 
   async function markTaskDone(task: Task) {
@@ -587,179 +651,168 @@ function Dashboard({ now }: { now: Date }) {
             className="flex h-full w-[400%] transition-transform duration-300 ease-out"
             style={{ transform: `translateX(-${(screen * 100) / SCREENS.length}%)` }}
           >
-            <section className="grid h-full w-1/4 shrink-0 grid-cols-1 content-start gap-8 overflow-y-auto px-8 pb-16 landscape:grid-cols-2">
-              {todoCount > 0 && (
-                <div className="landscape:col-span-2">
-                  <SectionTitle icon="✅" title="Te doen" count={todoCount} t={t} />
-                  <ul className="grid grid-cols-1 gap-3 landscape:grid-cols-2">
-                    {activeWaste.map((item) => {
-                      const key = wasteItemKey(item);
-                      return (
-                        <li key={`waste-${key}`}>
-                          <WasteCard
-                            item={item}
-                            today={todayKey}
-                            busy={busyWasteKeys.has(key)}
-                            onAck={() => markWasteOut(item)}
-                            t={t}
-                          />
-                        </li>
-                      );
-                    })}
-                    {dueTasks.map((task) => (
-                      <li key={task.id}>
-                        <TaskCard
-                          task={task}
-                          today={todayKey}
-                          busy={busyTaskIds.has(task.id)}
-                          onDone={() => markTaskDone(task)}
-                          t={t}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+            <section className="grid h-full w-1/4 shrink-0 grid-cols-1 content-start gap-6 overflow-y-auto px-8 pb-16 landscape:grid-cols-2">
+              {todoCount > 0 || upcomingAlerts.length > 0 ? (
+                <>
+                  {/* Linkerkolom: Vandaag te doen + Binnenkort regelen */}
+                  <div className="space-y-6">
+                    {todoCount > 0 && (
+                      <div>
+                        <SectionTitle icon="✅" title="Vandaag te doen" count={todoCount} t={t} />
+                        <ul className="space-y-2.5">
+                          {activeWaste.map((item) => {
+                            const key = wasteItemKey(item);
+                            return (
+                              <li key={`waste-${key}`}>
+                                <WasteCard
+                                  item={item}
+                                  today={todayKey}
+                                  busy={busyWasteKeys.has(key)}
+                                  onAck={() => markWasteOut(item)}
+                                  t={t}
+                                />
+                              </li>
+                            );
+                          })}
+                          {dueTasks.map((task) => (
+                            <li key={task.id}>
+                              <TaskCard
+                                task={task}
+                                today={todayKey}
+                                busy={busyTaskIds.has(task.id)}
+                                onDone={() => markTaskDone(task)}
+                                t={t}
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {upcomingAlerts.length > 0 && (
+                      <div>
+                        <SectionTitle icon="🔔" title="Binnenkort regelen" count={upcomingAlerts.length} t={t} />
+                        <ul className="space-y-2.5">
+                          {upcomingAlerts.map((item) => {
+                            const borderClass =
+                              item.severity === 'red'
+                                ? 'border-red-500'
+                                : item.severity === 'orange'
+                                  ? 'border-orange-500'
+                                  : 'border-amber-400';
+                            const textClass =
+                              item.severity === 'red'
+                                ? t.red
+                                : item.severity === 'orange'
+                                  ? t.orange
+                                  : t.amber;
+                            return (
+                              <li key={item.key}>
+                                <Link
+                                  href={item.href}
+                                  className={`flex items-center gap-3.5 rounded-2xl border-l-4 px-4 py-3 transition-colors ${t.cardPlain} ${borderClass}`}
+                                >
+                                  <span className="text-2xl">{item.icon}</span>
+                                  <span className="min-w-0 flex-1">
+                                    <span className={`block truncate text-xl font-semibold ${t.primary}`}>
+                                      {item.title}
+                                    </span>
+                                    <span className={`block text-base font-medium ${textClass}`}>
+                                      {item.subtitle}
+                                    </span>
+                                  </span>
+                                  {item.meta && (
+                                    <span className={`whitespace-nowrap text-lg font-semibold tabular-nums ${t.muted}`}>
+                                      {item.meta}
+                                    </span>
+                                  )}
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Rechterkolom: Verjaardagen + Meenemen */}
+                  <div className="space-y-6">
+                    <div>
+                      <SectionTitle icon="🎂" title="Verjaardagen" count={birthdays.length} t={t} />
+                      {birthdays.length === 0 ? (
+                        <CompactEmptyState text="Geen verjaardagen de komende 30 dagen." t={t} />
+                      ) : (
+                        <ul className="space-y-2.5">
+                          {birthdays.map((e, i) => {
+                            const person = people.find((p) => p.id === e.personId);
+                            const age = person?.birthday
+                              ? birthdayAge(person.birthday, person.birthday_has_year, e.nextDate)
+                              : null;
+                            return (
+                              <li key={`b-${e.personId}-${i}`}>
+                                <BirthdayCard entry={e} age={age} t={t} />
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div>
+                      <SectionTitle icon="🎒" title="Niet vergeten mee te nemen" count={bringReminders.length} t={t} />
+                      {bringReminders.length === 0 ? (
+                        <CompactEmptyState text="Niets om mee te nemen." t={t} />
+                      ) : (
+                        <ul className="space-y-2.5">
+                          {bringReminders.map((e, i) => (
+                            <li key={`r-${e.personId}-${i}`}>
+                              <BringCard entry={e} t={t} />
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <SectionTitle icon="🎂" title="Verjaardagen" count={birthdays.length} t={t} />
+                    {birthdays.length === 0 ? (
+                      <CompactEmptyState text="Geen verjaardagen de komende 30 dagen." t={t} />
+                    ) : (
+                      <ul className="space-y-2.5">
+                        {birthdays.map((e, i) => {
+                          const person = people.find((p) => p.id === e.personId);
+                          const age = person?.birthday
+                            ? birthdayAge(person.birthday, person.birthday_has_year, e.nextDate)
+                            : null;
+                          return (
+                            <li key={`b-${e.personId}-${i}`}>
+                              <BirthdayCard entry={e} age={age} t={t} />
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div>
+                    <SectionTitle icon="🎒" title="Niet vergeten mee te nemen" count={bringReminders.length} t={t} />
+                    {bringReminders.length === 0 ? (
+                      <CompactEmptyState text="Niets om mee te nemen." t={t} />
+                    ) : (
+                      <ul className="space-y-2.5">
+                        {bringReminders.map((e, i) => (
+                          <li key={`r-${e.personId}-${i}`}>
+                            <BringCard entry={e} t={t} />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </>
               )}
-
-              {upcomingRenewals.length > 0 && (
-                <div className="landscape:col-span-2">
-                  <SectionTitle icon="💳" title="Verlengingen binnenkort" count={upcomingRenewals.length} t={t} />
-                  <ul className="grid grid-cols-1 gap-3 landscape:grid-cols-2">
-                    {upcomingRenewals.map(({ sub, alert }) => {
-                      const cat = subCategoryMeta(sub.category);
-                      const urgent = alert.level === 'overdue' || alert.level === 'urgent';
-                      return (
-                        <li key={`sub-${sub.id}`}>
-                          <Link
-                            href="/subscriptions"
-                            className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 transition-colors ${t.cardPlain} ${
-                              urgent ? 'border-orange-500' : 'border-amber-400'
-                            }`}
-                          >
-                            <span className="text-3xl">{cat.icon}</span>
-                            <span className="min-w-0 flex-1">
-                              <span className={`block truncate text-2xl font-semibold ${t.primary}`}>
-                                {sub.name}
-                              </span>
-                              <span className={`block text-lg font-medium ${urgent ? t.orange : t.amber}`}>
-                                {alert.label}
-                              </span>
-                            </span>
-                            <span className={`whitespace-nowrap text-xl font-semibold tabular-nums ${t.muted}`}>
-                              {formatSubEuro(sub.amount_eur)}
-                            </span>
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-
-              {upcomingMaintenance.length > 0 && (
-                <div className="landscape:col-span-2">
-                  <SectionTitle icon="🔧" title="Onderhoud binnenkort" count={upcomingMaintenance.length} t={t} />
-                  <ul className="grid grid-cols-1 gap-3 landscape:grid-cols-2">
-                    {upcomingMaintenance.map(({ item, due }) => {
-                      const area = maintenanceAreaMeta(item.area);
-                      const overdue = due.status === 'overdue';
-                      return (
-                        <li key={`maint-${item.id}`}>
-                          <Link
-                            href="/maintenance"
-                            className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 transition-colors ${t.cardPlain} ${
-                              overdue ? 'border-red-500' : 'border-amber-400'
-                            }`}
-                          >
-                            <span className="text-3xl">{area.icon}</span>
-                            <span className="min-w-0 flex-1">
-                              <span className={`block truncate text-2xl font-semibold ${t.primary}`}>
-                                {item.title}
-                                {item.home_name ? ` · ${item.home_name}` : ''}
-                              </span>
-                              <span className={`block text-lg font-medium ${overdue ? t.red : t.amber}`}>
-                                {due.label}
-                              </span>
-                            </span>
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-
-              {expiringVouchers.length > 0 && (
-                <div className="landscape:col-span-2">
-                  <SectionTitle icon="🎟️" title="Kadobonnen vervallen binnenkort" count={expiringVouchers.length} t={t} />
-                  <ul className="grid grid-cols-1 gap-3 landscape:grid-cols-2">
-                    {expiringVouchers.map(({ voucher, info }) => {
-                      const urgent = info.level === 'overdue' || info.level === 'urgent';
-                      return (
-                        <li key={`voucher-${voucher.id}`}>
-                          <Link
-                            href="/vouchers"
-                            className={`flex items-center gap-4 rounded-2xl border-l-4 px-5 py-4 transition-colors ${t.cardPlain} ${
-                              urgent ? 'border-red-500' : 'border-amber-400'
-                            }`}
-                          >
-                            <span className="text-3xl">🎟️</span>
-                            <span className="min-w-0 flex-1">
-                              <span className={`block truncate text-2xl font-semibold ${t.primary}`}>
-                                {voucher.store}
-                              </span>
-                              <span className={`block text-lg font-medium ${urgent ? t.red : t.amber}`}>
-                                {info.label}
-                              </span>
-                            </span>
-                            {voucher.remaining_amount_eur !== null && (
-                              <span className={`whitespace-nowrap text-xl font-semibold tabular-nums ${t.muted}`}>
-                                {formatVoucherEuro(voucher.remaining_amount_eur)}
-                              </span>
-                            )}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-
-              <div>
-                <SectionTitle icon="🎂" title="Verjaardagen" count={birthdays.length} t={t} />
-                {birthdays.length === 0 ? (
-                  <EmptyState text="Geen verjaardagen de komende 30 dagen." t={t} />
-                ) : (
-                  <ul className="space-y-3">
-                    {birthdays.map((e, i) => {
-                      const person = people.find((p) => p.id === e.personId);
-                      const age = person?.birthday
-                        ? birthdayAge(person.birthday, person.birthday_has_year, e.nextDate)
-                        : null;
-                      return (
-                        <li key={`b-${e.personId}-${i}`}>
-                          <BirthdayCard entry={e} age={age} t={t} />
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-
-              <div>
-                <SectionTitle icon="🎒" title="Niet vergeten mee te nemen" count={bringReminders.length} t={t} />
-                {bringReminders.length === 0 ? (
-                  <EmptyState text="Niets om mee te nemen." t={t} />
-                ) : (
-                  <ul className="space-y-3">
-                    {bringReminders.map((e, i) => (
-                      <li key={`r-${e.personId}-${i}`}>
-                        <BringCard entry={e} t={t} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
             </section>
 
             <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">

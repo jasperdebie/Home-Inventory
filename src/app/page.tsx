@@ -33,6 +33,15 @@ const APP_SECTIONS: AppSection[] = [
         p: 'text-amber-700',
       },
       {
+        href: '/lights',
+        icon: '💡',
+        title: 'Lichten',
+        text: 'Bedien je Hue-lampen, dimmers, kleuren en scènes per kamer.',
+        tile: 'border-amber-300 bg-orange-50/70 hover:bg-orange-100/80 hover:border-amber-400',
+        h: 'text-amber-950',
+        p: 'text-amber-800',
+      },
+      {
         href: '/maintenance',
         icon: '🔧',
         title: 'Woningonderhoud',

@@ -17,6 +17,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isTvDashboard = pathname === '/tv-dashboard';
   const isTasks = pathname === '/tasks' || pathname.startsWith('/tasks/');
   const isEnergy = pathname === '/energy' || pathname.startsWith('/energy/');
+  const isLights = pathname === '/lights' || pathname.startsWith('/lights/');
   const isGarmin = pathname === '/garmin' || pathname.startsWith('/garmin/');
   const isRestaurants = pathname === '/restaurants' || pathname.startsWith('/restaurants/');
   const isSubscriptions = pathname === '/subscriptions' || pathname.startsWith('/subscriptions/');
@@ -30,7 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  if (isBookLibrary || isCookbook || isFoodDiary || isPeople || isTvDashboard || isTasks || isEnergy || isGarmin || isRestaurants || isSubscriptions || isMaintenance || isTravelVideos || isVouchers || isFinances || isInvoices) {
+  if (isBookLibrary || isCookbook || isFoodDiary || isPeople || isTvDashboard || isTasks || isEnergy || isLights || isGarmin || isRestaurants || isSubscriptions || isMaintenance || isTravelVideos || isVouchers || isFinances || isInvoices) {
     return <ToastProvider>{children}</ToastProvider>;
   }
 

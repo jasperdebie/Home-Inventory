@@ -40,7 +40,9 @@ import {
 import { buildUpcoming, daysUntil, toDateKey, type UpcomingEntry } from '@/lib/people/shared';
 import { relativeDayLabel } from '@/components/people/UpcomingList';
 import { useEnergy } from '@/lib/hooks/useEnergy';
+import { useLights } from '@/lib/hooks/useLights';
 import { EnergyScreen } from '@/components/tv-dashboard/EnergyScreen';
+import { LightsScreen } from '@/components/tv-dashboard/LightsScreen';
 import { formatAmount } from '@/lib/energy/shared';
 
 const EXPIRY_WINDOW_DAYS = 7;
@@ -63,11 +65,12 @@ const BURN_IN_OFFSETS = [
   [-3, -2],
 ];
 
-const SCREEN_LABELS = ['Binnenkort', 'Energie', 'Boodschappen', 'Voorraad'] as const;
-type ScreenIndex = 0 | 1 | 2 | 3;
-const SCREENS = [0, 1, 2, 3] as const;
-const LAST_SCREEN: ScreenIndex = 3;
+const SCREEN_LABELS = ['Binnenkort', 'Energie', 'Lichten', 'Boodschappen', 'Voorraad'] as const;
+type ScreenIndex = 0 | 1 | 2 | 3 | 4;
+const SCREENS = [0, 1, 2, 3, 4] as const;
+const LAST_SCREEN: ScreenIndex = 4;
 const ENERGY_SCREEN: ScreenIndex = 1;
+const LIGHTS_SCREEN: ScreenIndex = 2;
 
 type ThemeMode = 'auto' | 'light' | 'dark';
 
@@ -367,6 +370,15 @@ function Dashboard({ now }: { now: Date }) {
   const [wakeUntil, setWakeUntil] = useState(0);
   const touchStartX = useRef<number | null>(null);
   const { data: energy, error: energyError } = useEnergy(screen === 0 || screen === ENERGY_SCREEN);
+  const {
+    data: lights,
+    error: lightsError,
+    busyKey: lightsBusyKey,
+    toggleLight,
+    setLight,
+    activateScene,
+    turnAllOff,
+  } = useLights(screen === LIGHTS_SCREEN);
   const indoorTempC = energy?.climate.indoorTempC ?? null;
   const carOutdoorTempC = energy?.car?.outsideTempC ?? energy?.climate.outdoorTempC ?? null;
 
@@ -648,10 +660,10 @@ function Dashboard({ now }: { now: Date }) {
 
         <div className="relative flex-1 overflow-hidden">
           <div
-            className="flex h-full w-[400%] transition-transform duration-300 ease-out"
+            className="flex h-full w-[500%] transition-transform duration-300 ease-out"
             style={{ transform: `translateX(-${(screen * 100) / SCREENS.length}%)` }}
           >
-            <section className="grid h-full w-1/4 shrink-0 grid-cols-1 content-start gap-6 overflow-y-auto px-8 pb-16 landscape:grid-cols-2">
+            <section className="grid h-full w-1/5 shrink-0 grid-cols-1 content-start gap-6 overflow-y-auto px-8 pb-16 landscape:grid-cols-2">
               {todoCount > 0 || upcomingAlerts.length > 0 ? (
                 <>
                   {/* Linkerkolom: Vandaag te doen + Binnenkort regelen */}
@@ -815,11 +827,26 @@ function Dashboard({ now }: { now: Date }) {
               )}
             </section>
 
-            <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
+            <section className="h-full w-1/5 shrink-0 overflow-y-auto px-8 pb-16">
               <EnergyScreen data={energy} error={energyError} dark={!useLight} t={t} />
             </section>
 
-            <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
+            <section className="h-full w-1/5 shrink-0 overflow-y-auto px-8 pb-16">
+              <LightsScreen
+                data={lights}
+                error={lightsError}
+                busyKey={lightsBusyKey}
+                dark={!useLight}
+                t={t}
+                onToggle={(id, on) => void toggleLight(id, on)}
+                onSetBrightness={(id, pct) => void setLight(id, { brightnessPct: pct })}
+                onSetKelvin={(id, kelvin) => void setLight(id, { kelvin })}
+                onScene={(id) => void activateScene(id)}
+                onAllOff={() => void turnAllOff()}
+              />
+            </section>
+
+            <section className="h-full w-1/5 shrink-0 overflow-y-auto px-8 pb-16">
               <SectionTitle icon="🛒" title="Boodschappen" count={shoppingCount} t={t} />
               {shoppingCount === 0 && totalLowPrio === 0 ? (
                 <EmptyState text="Niets nodig. 🎉" t={t} />
@@ -854,7 +881,7 @@ function Dashboard({ now }: { now: Date }) {
               )}
             </section>
 
-            <section className="h-full w-1/4 shrink-0 overflow-y-auto px-8 pb-16">
+            <section className="h-full w-1/5 shrink-0 overflow-y-auto px-8 pb-16">
               <SectionTitle icon="⏳" title="Bijna over datum" count={expiring.length} t={t} />
               {expiring.length === 0 ? (
                 <EmptyState text="Niets vervalt deze week. 👍" t={t} />

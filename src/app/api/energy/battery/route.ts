@@ -100,6 +100,9 @@ export async function POST(request: NextRequest) {
             const ctrlState = await getHaEntityState(url, token, ENERGY_ENTITIES.batteryModbusControl);
             const forceState = await getHaEntityState(url, token, ENERGY_ENTITIES.batteryForceMode);
             if (ctrlState === 'on' && forceState === 'charge') {
+              await callHaService(url, token, 'input_boolean', 'turn_on', {
+                entity_id: ENERGY_ENTITIES.batteryBufferActive,
+              }).catch(() => {});
               return NextResponse.json({ ok: true, bufferCharge: true, watts: BUFFER_CHARGE_WATTS, via: 'ha' });
             }
           }
@@ -111,10 +114,16 @@ export async function POST(request: NextRequest) {
           { reg: MARSTEK_REG.SET_CHARGE_POWER, value: BUFFER_CHARGE_WATTS },
           { reg: MARSTEK_REG.FORCE_MODE, value: MARSTEK_VAL.FORCE_CHARGE },
         ]);
+        await callHaService(url, token, 'input_boolean', 'turn_on', {
+          entity_id: ENERGY_ENTITIES.batteryBufferActive,
+        }).catch(() => {});
         return NextResponse.json({ ok: true, bufferCharge: true, watts: BUFFER_CHARGE_WATTS, via: 'direct' });
       }
 
-      // Stoppen met bijladen → terug naar normale werking.
+      // Stoppen met bijladen → eerst auto-hervat uitschakelen zodat HA niet opnieuw opstart, daarna terug naar normale werking.
+      await callHaService(url, token, 'input_boolean', 'turn_off', {
+        entity_id: ENERGY_ENTITIES.batteryBufferActive,
+      }).catch(() => {});
       if (haAvailable) {
         await callHaService(url, token, 'select', 'select_option', {
           entity_id: ENERGY_ENTITIES.batteryForceMode,

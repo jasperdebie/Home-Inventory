@@ -26,6 +26,7 @@ export const ENERGY_ENTITIES = {
   batteryForceMode: 'select.marstek_venus_modbus_force_mode',
   batterySetChargePower: 'number.marstek_venus_modbus_set_charge_power',
   batteryMaxDischargePower: 'number.marstek_venus_modbus_max_discharge_power',
+  batteryBufferActive: 'input_boolean.marstek_piekbuffer_actief',
 
   // SMA Sunny Boy 1.5 (integratie "SMA Solar").
   pvPower: 'sensor.sn_1930103307_grid_power',
@@ -193,7 +194,7 @@ export const ENERGY_AUTOMATIONS = [
     entityId: 'automation.energie_piekbuffer_bijladen_modbus_tcp',
     icon: '🔌',
     label: 'Piekbuffer bijladen op grijze dagen (05:30 & 15:00)',
-    description: 'Laadt via Modbus TCP rustig bij op 800 W tot 40% op grijze dagen: om 05:30 bij SOC < 30% (weer) en om 15:00 bij SOC < 25% (< 1,5 kWh zon). Zet daarna 0 W Piek-reserve aan en stopt direct bij 40%, > 2,1 kW of autoladen.',
+    description: 'Laadt via Modbus TCP rustig bij op 800 W tot 40% op grijze dagen: om 05:30 bij SOC < 30% (weer) en om 15:00 bij SOC < 25% (< 1,5 kWh zon). Hervat elke 2 min automatisch bij een Marstek-reset, zet bij 40% 0 W Piek-reserve aan en stopt direct bij 40%, > 2,1 kW of autoladen.',
   },
   {
     key: 'peakUnlock',

@@ -95,7 +95,25 @@ export interface MaintenanceSnapshot {
 
 export const MAINTENANCE_DRIVE_FOLDER_ENV = 'GOOGLE_DRIVE_MAINTENANCE_FOLDER_ID';
 export const MAINTENANCE_DRIVE_URL_PREFIX = '/api/maintenance-files/';
-export const MAINTENANCE_DRIVE_FILE_PATTERN = /^([A-Za-z0-9_-]{10,100})\.webp$/;
+/** Bijlagen naast foto's (foto's worden altijd .webp): extensie → content-type. */
+export const MAINTENANCE_DOCUMENT_TYPES: Record<string, string> = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  txt: 'text/plain; charset=utf-8',
+};
+export const MAINTENANCE_DRIVE_FILE_PATTERN = /^([A-Za-z0-9_-]{10,100})\.(webp|pdf|docx?|xlsx?|txt)$/;
+
+/** True als de URL naar een bijlage (geen foto) wijst. */
+export function isMaintenanceDocumentUrl(url: string | null | undefined): boolean {
+  return !!url && !url.toLowerCase().endsWith('.webp');
+}
+
+export function maintenanceFileExtension(url: string): string {
+  return url.slice(url.lastIndexOf('.') + 1).toLowerCase();
+}
 export const MAINTENANCE_WARNING_DAYS = 30;
 export const MAX_PROJECT_PHOTOS = 10;
 

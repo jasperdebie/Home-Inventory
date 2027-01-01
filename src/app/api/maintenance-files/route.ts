@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { MAX_UPLOAD_BYTES, processImage } from '@/lib/uploads';
 import { isDriveConfigured, uploadToDrive } from '@/lib/drive';
-import { MAINTENANCE_DRIVE_FOLDER_ENV, MAINTENANCE_DRIVE_URL_PREFIX } from '@/lib/maintenance/shared';
+import {
+  MAINTENANCE_DOCUMENT_TYPES,
+  MAINTENANCE_DRIVE_FOLDER_ENV,
+  MAINTENANCE_DRIVE_URL_PREFIX,
+} from '@/lib/maintenance/shared';
 
 export const runtime = 'nodejs';
 
@@ -21,8 +25,13 @@ export async function POST(request: NextRequest) {
   if (file.size > MAX_UPLOAD_BYTES) {
     return NextResponse.json({ error: 'Foto is te groot (max 15 MB)' }, { status: 413 });
   }
-  if (!file.type.startsWith('image/')) {
-    return NextResponse.json({ error: 'Enkel afbeeldingen zijn toegestaan' }, { status: 400 });
+  const isImage = file.type.startsWith('image/');
+  const docExt = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : '';
+  if (!isImage && !(docExt in MAINTENANCE_DOCUMENT_TYPES)) {
+    return NextResponse.json(
+      { error: "Enkel foto's of bestanden (pdf, doc(x), xls(x), txt) zijn toegestaan" },
+      { status: 400 },
+    );
   }
   if (!isDriveConfigured(MAINTENANCE_DRIVE_FOLDER_ENV)) {
     return NextResponse.json(
@@ -33,10 +42,12 @@ export async function POST(request: NextRequest) {
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
-    const processed = await processImage(buffer, 'default');
     const folderId = process.env[MAINTENANCE_DRIVE_FOLDER_ENV]!;
-    const id = await uploadToDrive(`${randomUUID()}.webp`, 'image/webp', processed, folderId);
-    return NextResponse.json({ url: `${MAINTENANCE_DRIVE_URL_PREFIX}${id}.webp` }, { status: 201 });
+    const ext = isImage ? 'webp' : docExt;
+    const data = isImage ? await processImage(buffer, 'default') : buffer;
+    const mime = isImage ? 'image/webp' : MAINTENANCE_DOCUMENT_TYPES[docExt];
+    const id = await uploadToDrive(`${randomUUID()}.${ext}`, mime, data, folderId);
+    return NextResponse.json({ url: `${MAINTENANCE_DRIVE_URL_PREFIX}${id}.${ext}` }, { status: 201 });
   } catch (error) {
     console.error('Maintenance photo upload failed', error);
     return NextResponse.json({ error: 'Foto opslaan in Google Drive mislukt' }, { status: 500 });

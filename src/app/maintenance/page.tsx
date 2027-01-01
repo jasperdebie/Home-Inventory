@@ -20,6 +20,8 @@ import {
   MAINTENANCE_AREAS,
   MAINTENANCE_TEMPLATES,
   maintenanceDueInfo,
+  isMaintenanceDocumentUrl,
+  maintenanceFileExtension,
   PROJECT_STATUSES,
   projectPriorityMeta,
   projectStatusMeta,
@@ -693,7 +695,17 @@ export default function MaintenancePage() {
                                 className="flex items-start justify-between gap-3 border-b border-slate-200/70 pb-2 last:border-b-0 last:pb-0 text-xs"
                               >
                                 <div className="flex items-start gap-2.5 min-w-0">
-                                  {log.photo_url && (
+                                  {log.photo_url && isMaintenanceDocumentUrl(log.photo_url) && (
+                                    <a
+                                      href={log.photo_url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="flex h-11 shrink-0 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2 text-[11px] font-semibold text-gray-700 hover:bg-gray-100"
+                                    >
+                                      📎 {maintenanceFileExtension(log.photo_url).toUpperCase()}
+                                    </a>
+                                  )}
+                                  {log.photo_url && !isMaintenanceDocumentUrl(log.photo_url) && (
                                     <button
                                       type="button"
                                       onClick={() =>

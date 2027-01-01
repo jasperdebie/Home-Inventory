@@ -126,6 +126,15 @@ const APP_SECTIONS: AppSection[] = [
         p: 'text-pink-700',
       },
       {
+        href: '/spirits',
+        icon: '🥃',
+        title: 'Whisky & Rum',
+        text: 'Flessen in de kast, al gedronken en verlanglijst met foto’s en prijzen.',
+        tile: 'border-amber-300 bg-amber-50 hover:bg-amber-100 hover:border-amber-400',
+        h: 'text-amber-950',
+        p: 'text-amber-800',
+      },
+      {
         href: '/cookbook',
         icon: '🍳',
         title: 'Mijn kookboek',

@@ -16,7 +16,7 @@ export interface BikeRide {
 }
 
 /** Vorig gekend tarief dat als startwaarde in het formulier staat; aanpasbaar per rit. */
-export const DEFAULT_RATE_EUR_PER_KM = 0.36;
+export const DEFAULT_RATE_EUR_PER_KM = 0.37;
 
 export const MONTH_LABELS = [
   'januari',

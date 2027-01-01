@@ -585,7 +585,17 @@ export default function MaintenancePage() {
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
-                          {item.photo_url ? (
+                          {item.photo_url && isMaintenanceDocumentUrl(item.photo_url) ? (
+                            <a
+                              href={item.photo_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl border border-gray-200 bg-white text-[11px] font-semibold text-gray-700 hover:bg-gray-100"
+                            >
+                              <span className="text-lg">📎</span>
+                              {maintenanceFileExtension(item.photo_url).toUpperCase()}
+                            </a>
+                          ) : item.photo_url ? (
                             <button
                               type="button"
                               onClick={() => setLightbox({ url: item.photo_url!, title: item.title })}

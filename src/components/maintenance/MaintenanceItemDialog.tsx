@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/Button';
 import {
   addMonths,
   INTERVAL_PRESETS,
+  isMaintenanceDocumentUrl,
+  maintenanceFileExtension,
   MAINTENANCE_AREAS,
   todayKey,
   type MaintenanceArea,
@@ -285,18 +287,28 @@ export function MaintenanceItemDialog({ homes, defaultHomeId, initial, template,
 
           {/* Optionele foto (bv. typeplaatje) */}
           <div className="flex items-center gap-3">
-            {photoUrl && (
+            {photoUrl && !isMaintenanceDocumentUrl(photoUrl) && (
               <div className="h-14 w-14 rounded-lg overflow-hidden border border-gray-200 shrink-0 bg-gray-100">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={photoUrl} alt="Onderhoud foto" className="h-full w-full object-cover" />
               </div>
             )}
+            {photoUrl && isMaintenanceDocumentUrl(photoUrl) && (
+              <a
+                href={photoUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-14 shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-50 px-3 text-xs font-semibold text-gray-700 hover:bg-gray-100"
+              >
+                📎 {maintenanceFileExtension(photoUrl).toUpperCase()}
+              </a>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100">
-                <span>{uploading ? '⏳ Uploaden…' : photoUrl ? '📷 Andere foto' : '📷 Foto (bv. typeplaatje)'}</span>
+                <span>{uploading ? '⏳ Uploaden…' : photoUrl ? '📎 Ander bestand' : '📎 Foto of bestand (bv. typeplaatje, handleiding)'}</span>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
                   disabled={uploading}
                   className="hidden"
                   onChange={(e) => {
@@ -312,7 +324,7 @@ export function MaintenanceItemDialog({ homes, defaultHomeId, initial, template,
                   onClick={() => setPhotoUrl(null)}
                   className="text-xs text-red-600 hover:underline"
                 >
-                  Foto wissen
+                  Wissen
                 </button>
               )}
             </div>

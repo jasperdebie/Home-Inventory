@@ -1,6 +1,9 @@
 'use client';
 
+import { useMemo } from 'react';
 import Link from 'next/link';
+import { useBikeRides } from '@/lib/hooks/useBikeRides';
+import { computeYearTotals, formatEuro, todayKey } from '@/lib/bike-rides/shared';
 
 interface AppTile {
   href: string;
@@ -110,6 +113,15 @@ const APP_SECTIONS: AppSection[] = [
         h: 'text-yellow-900',
         p: 'text-yellow-800',
       },
+      {
+        href: '/bike-allowance',
+        icon: '🚲',
+        title: 'Fietsvergoeding',
+        text: 'Gefietste kilometers en vergoeding per persoon, maand en jaar.',
+        tile: 'border-green-200 bg-green-50 hover:bg-green-100 hover:border-green-300',
+        h: 'text-green-900',
+        p: 'text-green-700',
+      },
     ],
   },
   {
@@ -199,6 +211,14 @@ const APP_SECTIONS: AppSection[] = [
 ];
 
 export default function LandingPage() {
+  const { rides } = useBikeRides();
+  const thisYear = Number(todayKey().slice(0, 4));
+  const bikeYearTotal = useMemo(() => computeYearTotals(rides, thisYear).total.amount, [rides, thisYear]);
+
+  // Cijfer op een tegel (nu enkel de fietsvergoeding van het huidige jaar); pas na laden tonen.
+  const badgeFor = (href: string): string | null =>
+    href === '/bike-allowance' && rides.length > 0 ? `${formatEuro(bikeYearTotal)} in ${thisYear}` : null;
+
   return (
     <div className="min-h-screen px-4 py-8 flex justify-center">
       <div className="w-full max-w-2xl space-y-6">
@@ -221,7 +241,14 @@ export default function LandingPage() {
                     href={a.href}
                     className={`group rounded-2xl border p-4 min-h-24 flex flex-col justify-between gap-2 transition-all ${a.tile}`}
                   >
-                    <span className="text-2xl">{a.icon}</span>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-2xl">{a.icon}</span>
+                      {badgeFor(a.href) && (
+                        <span className="rounded-full bg-white/80 border border-green-300 px-2 py-0.5 text-xs font-bold text-green-900 tabular-nums">
+                          {badgeFor(a.href)}
+                        </span>
+                      )}
+                    </div>
                     <div>
                       <h3 className={`text-base font-semibold ${a.h}`}>{a.title}</h3>
                       <p className={`text-xs mt-1 line-clamp-2 ${a.p}`}>{a.text}</p>

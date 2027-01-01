@@ -12,6 +12,7 @@ import {
   buildRecoveryDuelRows,
   computeWeeklyActivityStats,
   computeWeeklyScoreboard,
+  computeYearlyChallenge,
   formatDurationMinutes,
   formatDurationSeconds,
   formatInt,
@@ -19,9 +20,11 @@ import {
   formatPace,
   translateHrvStatus,
   translateTrainingStatus,
+  YEARLY_ACTIVITY_GOAL,
   type DuelRow,
   type GarminActivity,
   type GarminAthlete,
+  type YearlyChallengeSummary,
 } from '@/lib/garmin/shared';
 
 const NAMES_STORAGE_KEY = 'garmin:custom-names';
@@ -205,6 +208,265 @@ function DuelBarRow({
   );
 }
 
+const ATHLETE_PALETTES = [
+  {
+    bar: 'bg-sky-500',
+    dot: 'bg-sky-500',
+    badge: 'bg-sky-100 text-sky-800',
+    card: 'border-sky-200 bg-sky-50/60',
+    text: 'text-sky-700',
+  },
+  {
+    bar: 'bg-rose-500',
+    dot: 'bg-rose-500',
+    badge: 'bg-rose-100 text-rose-800',
+    card: 'border-rose-200 bg-rose-50/60',
+    text: 'text-rose-700',
+  },
+  {
+    bar: 'bg-emerald-500',
+    dot: 'bg-emerald-500',
+    badge: 'bg-emerald-100 text-emerald-800',
+    card: 'border-emerald-200 bg-emerald-50/60',
+    text: 'text-emerald-700',
+  },
+] as const;
+
+function YearlyChallengeCard({
+  summary,
+  athletes,
+  displayName,
+  persisted,
+}: {
+  summary: YearlyChallengeSummary;
+  athletes: GarminAthlete[];
+  displayName: (a: GarminAthlete) => string;
+  persisted: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  const athleteMap = new Map(athletes.map((a) => [a.id, a]));
+  const rawTotalPct = (summary.totalCount / summary.goal) * 100;
+  // Bij een heel kleine stand aan het begin van het jaar geven we een minimale zichtbare breedte
+  // zodat beide kleuren meteen goed zichtbaar zijn in de balk van 1.000.
+  const visualTotalPct = summary.totalCount === 0 ? 0 : Math.min(100, Math.max(3.5, rawTotalPct));
+
+  const segments = summary.perAthlete.map((item, idx) => {
+    const palette = ATHLETE_PALETTES[idx % ATHLETE_PALETTES.length];
+    const athlete = athleteMap.get(item.athleteId);
+    const name = athlete ? displayName(athlete) : `Sporter ${idx + 1}`;
+    const widthPct =
+      summary.totalCount > 0 ? (item.count / summary.totalCount) * visualTotalPct : 0;
+    return { ...item, name, palette, widthPct };
+  });
+
+  const paceOnTrack = summary.paceDelta >= -0.5;
+  const pacePct = Math.min(100, Math.max(0, (summary.expectedByToday / summary.goal) * 100));
+  const nlDec = (n: number, digits = 1) =>
+    n.toLocaleString('nl-BE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+  return (
+    <Card className="border-indigo-200 bg-gradient-to-br from-indigo-50/50 via-white to-rose-50/40 p-0 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        aria-expanded={expanded}
+        className="w-full text-left p-4 space-y-3 hover:bg-white/60 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-bold text-gray-900">
+                🎯 {summary.year} Doel: {formatInt(summary.goal)} activiteiten
+              </h2>
+              {summary.todayTotalCount > 0 && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 tabular-nums">
+                  +{summary.todayTotalCount} vandaag
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Samen naar {formatInt(summary.goal)} workouts · nog {formatInt(summary.remaining)} te gaan
+            </p>
+          </div>
+
+          <div className="text-right shrink-0">
+            <p className="text-2xl font-extrabold text-gray-900 tabular-nums leading-none">
+              {formatInt(summary.totalCount)}
+              <span className="text-sm font-semibold text-gray-400"> / {formatInt(summary.goal)}</span>
+            </p>
+            <p
+              className={`text-[11px] font-semibold tabular-nums mt-1 ${
+                paceOnTrack ? 'text-emerald-700' : 'text-amber-700'
+              }`}
+            >
+              {nlDec(summary.percentOfGoal, 1)}% ·{' '}
+              {summary.paceDelta >= 0
+                ? `+${nlDec(summary.paceDelta, 1)} op schema`
+                : `${nlDec(summary.paceDelta, 1)} op schema`}
+            </p>
+          </div>
+        </div>
+
+        {/* Gestapelde 1.000-balk met ieders kleur */}
+        <div className="space-y-1.5">
+          <div className="relative h-5 w-full rounded-full bg-gray-100 border border-gray-200/80 overflow-hidden flex">
+            {segments.map((seg) =>
+              seg.count > 0 ? (
+                <div
+                  key={seg.athleteId}
+                  className={`${seg.palette.bar} h-full transition-all duration-500 first:rounded-l-full last:rounded-r-full`}
+                  style={{ width: `${seg.widthPct}%` }}
+                  title={`${seg.name}: ${seg.count} (${nlDec(seg.shareOfGoalPct, 1)}% van ${formatInt(summary.goal)})`}
+                />
+              ) : null,
+            )}
+            {/* Subtiele 250 / 500 / 750 lijntjes */}
+            {[25, 50, 75].map((mark) => (
+              <span
+                key={mark}
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 bottom-0 w-px bg-gray-300/70"
+                style={{ left: `${mark}%` }}
+              />
+            ))}
+            {/* Dag-van-het-jaar schemalijn zodra we voorbij de eerste dagen zijn */}
+            {summary.dayOfYear >= 5 && (
+              <span
+                aria-hidden="true"
+                title={`Schema vandaag: ${nlDec(summary.expectedByToday, 0)} activiteiten`}
+                className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-gray-700/70"
+                style={{ left: `${pacePct}%` }}
+              />
+            )}
+          </div>
+
+          <div className="flex justify-between text-[10px] text-gray-400 tabular-nums px-0.5">
+            <span>0</span>
+            <span>250</span>
+            <span>500</span>
+            <span>750</span>
+            <span>{formatInt(summary.goal)}</span>
+          </div>
+        </div>
+
+        {/* Legenda + tik-hint */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+          <div className="flex flex-wrap items-center gap-3">
+            {segments.map((seg) => (
+              <span key={seg.athleteId} className="inline-flex items-center gap-1.5 text-gray-700 font-medium tabular-nums">
+                <span className={`w-2.5 h-2.5 rounded-full ${seg.palette.dot}`} />
+                {seg.name}: <strong className="text-gray-900">{formatInt(seg.count)}</strong>
+              </span>
+            ))}
+          </div>
+          <span className="text-[11px] font-medium text-indigo-700">
+            {expanded ? 'Verberg details ▴' : 'Tik voor details ▾'}
+          </span>
+        </div>
+      </button>
+
+      {/* Uitklapbare details per persoon */}
+      {expanded && (
+        <div className="border-t border-indigo-100 bg-white/80 px-4 py-3.5 space-y-3">
+          <div className={`grid grid-cols-1 ${segments.length >= 2 ? 'sm:grid-cols-2' : ''} gap-3`}>
+            {segments.map((seg) => (
+              <div key={seg.athleteId} className={`rounded-xl border p-3 space-y-2 ${seg.palette.card}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${seg.palette.badge}`}>
+                    {seg.name}
+                  </span>
+                  {seg.todayCount > 0 && (
+                    <span className="text-[11px] font-semibold text-emerald-700 tabular-nums">
+                      +{seg.todayCount} vandaag
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-2xl font-extrabold text-gray-900 tabular-nums">
+                    {formatInt(seg.count)}{' '}
+                    <span className="text-xs font-medium text-gray-500">
+                      {seg.count === 1 ? 'activiteit' : 'activiteiten'}
+                    </span>
+                  </p>
+                  <span className={`text-xs font-semibold tabular-nums ${seg.palette.text}`}>
+                    {summary.totalCount > 0 ? `${nlDec(seg.shareOfTotalPct, 1)}% van samen` : '0%'}
+                  </span>
+                </div>
+
+                {/* Persoonlijke aandeelbalk t.o.v. gezamenlijk totaal */}
+                <div className="h-1.5 w-full rounded-full bg-white/90 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${seg.palette.bar}`}
+                    style={{ width: `${Math.min(100, seg.shareOfTotalPct)}%` }}
+                  />
+                </div>
+
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-600 tabular-nums">
+                  <span>🎯 {nlDec(seg.shareOfGoalPct, 1)}% van {formatInt(summary.goal)}</span>
+                  <span>📍 {nlDec(seg.distanceKm, 1)} km</span>
+                  <span>⏱️ {formatDurationMinutes(seg.durationMinutes)}</span>
+                  {seg.calories > 0 && <span>🔥 {formatInt(seg.calories)} kcal</span>}
+                </div>
+
+                {seg.byType.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {seg.byType.slice(0, 5).map((t) => {
+                      const meta = activityTypeMeta(t.type);
+                      return (
+                        <span
+                          key={t.type}
+                          className="inline-flex items-center gap-1 rounded-md bg-white/90 border border-gray-200/80 px-2 py-0.5 text-[11px] text-gray-700 tabular-nums"
+                        >
+                          {meta.icon} {meta.label} <strong>{t.count}×</strong>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div className="rounded-lg bg-gray-50 border border-gray-200/80 px-2.5 py-2">
+              <p className="text-[10px] text-gray-500">📅 Dag van {summary.year}</p>
+              <p className="text-sm font-bold text-gray-900 tabular-nums">
+                {summary.dayOfYear} / {summary.daysInYear}
+              </p>
+            </div>
+            <div className="rounded-lg bg-gray-50 border border-gray-200/80 px-2.5 py-2">
+              <p className="text-[10px] text-gray-500">🎯 Doel vandaag</p>
+              <p className="text-sm font-bold text-gray-900 tabular-nums">
+                {nlDec(summary.expectedByToday, 1)}
+              </p>
+            </div>
+            <div className="rounded-lg bg-gray-50 border border-gray-200/80 px-2.5 py-2">
+              <p className="text-[10px] text-gray-500">⚡ Nodig samen</p>
+              <p className="text-sm font-bold text-gray-900 tabular-nums">
+                {nlDec(summary.neededPerDay, 2)} / dag
+              </p>
+            </div>
+            <div className="rounded-lg bg-gray-50 border border-gray-200/80 px-2.5 py-2">
+              <p className="text-[10px] text-gray-500">📈 Huidig tempo</p>
+              <p className="text-sm font-bold text-gray-900 tabular-nums">
+                {formatInt(summary.projectedYearEnd)} / jaar
+              </p>
+            </div>
+          </div>
+
+          {!persisted && (
+            <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+              ℹ️ Draai migratie <code className="font-mono">041_garmin_activities.sql</code> in Postgres zodat alle {summary.year}-activiteiten blijvend bewaard worden (Home Assistant houdt enkel de laatste 10 per persoon bij).
+            </p>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function RecoveryCardCompact({
   athlete,
   name,
@@ -297,6 +559,13 @@ export default function GarminPage() {
   const displayName = (athlete: GarminAthlete) => customNames[athlete.id]?.trim() || athlete.defaultName;
 
   const now = useMemo(() => (data ? new Date(data.updatedAt) : new Date()), [data]);
+
+  const yearlyYear = data?.yearlyChallenge?.year ?? now.getFullYear();
+  const yearlyGoal = data?.yearlyChallenge?.goal ?? YEARLY_ACTIVITY_GOAL;
+  const yearlyChallenge = useMemo(
+    () => (athletes.length > 0 ? computeYearlyChallenge(athletes.slice(0, 2), yearlyYear, now, yearlyGoal) : null),
+    [athletes, yearlyYear, now, yearlyGoal],
+  );
 
   const scoreboard = useMemo(
     () => (athleteA && athleteB ? computeWeeklyScoreboard(athleteA, athleteB, now) : null),
@@ -518,6 +787,16 @@ export default function GarminPage() {
                   </div>
                 </div>
               </Card>
+            )}
+
+            {/* 0. JAARDOEL: 1.000 ACTIVITEITEN SAMEN */}
+            {yearlyChallenge && (
+              <YearlyChallengeCard
+                summary={yearlyChallenge}
+                athletes={athletes.slice(0, 2)}
+                displayName={displayName}
+                persisted={data?.yearlyChallenge?.persisted ?? false}
+              />
             )}
 
             {/* 1. 7-DAGEN SCOREBORD (enkel bij 2 sporters) */}

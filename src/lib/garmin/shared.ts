@@ -29,6 +29,21 @@ export type GarminDailyPoint = {
   activeCalories: number | null;
 };
 
+export type GarminActivityTypeCount = {
+  type: string;
+  count: number;
+};
+
+export type GarminYearlyStats = {
+  year: number;
+  count: number;
+  todayCount: number;
+  distanceKm: number;
+  durationMinutes: number;
+  calories: number;
+  byType: GarminActivityTypeCount[];
+};
+
 export type GarminAthlete = {
   id: string;
   defaultName: string;
@@ -90,12 +105,48 @@ export type GarminAthlete = {
     goalEvent: GarminGoalEvent | null;
   };
   activities: GarminActivity[];
+  yearly?: GarminYearlyStats;
   daily7d: GarminDailyPoint[];
 };
 
 export type GarminSnapshot = {
   updatedAt: string;
   athletes: GarminAthlete[];
+  yearlyChallenge?: {
+    year: number;
+    goal: number;
+    persisted: boolean;
+  };
+};
+
+export const YEARLY_ACTIVITY_GOAL = 1000;
+
+export type YearlyAthleteContribution = {
+  athleteId: string;
+  count: number;
+  todayCount: number;
+  shareOfGoalPct: number;
+  shareOfTotalPct: number;
+  distanceKm: number;
+  durationMinutes: number;
+  calories: number;
+  byType: GarminActivityTypeCount[];
+};
+
+export type YearlyChallengeSummary = {
+  year: number;
+  goal: number;
+  totalCount: number;
+  todayTotalCount: number;
+  remaining: number;
+  percentOfGoal: number;
+  dayOfYear: number;
+  daysInYear: number;
+  expectedByToday: number;
+  paceDelta: number;
+  neededPerDay: number;
+  projectedYearEnd: number;
+  perAthlete: YearlyAthleteContribution[];
 };
 
 export type WeeklyActivitySummary = {
@@ -256,6 +307,143 @@ export function computeWeeklyActivityStats(activities: GarminActivity[], now: Da
     totalDistanceKm: Math.round((totalMeters / 1000) * 10) / 10,
     totalDurationMinutes: Math.round(totalSeconds / 60),
     totalCalories: Math.round(totalCalories),
+  };
+}
+
+function getBrusselsDateParts(date: Date): { year: number; month: number; day: number; iso: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Brussels',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const y = Number(parts.find((p) => p.type === 'year')?.value ?? date.getUTCFullYear());
+  const m = Number(parts.find((p) => p.type === 'month')?.value ?? date.getUTCMonth() + 1);
+  const d = Number(parts.find((p) => p.type === 'day')?.value ?? date.getUTCDate());
+  return {
+    year: y,
+    month: m,
+    day: d,
+    iso: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+  };
+}
+
+/**
+ * Aggregeert alle unieke activiteiten van een sporter binnen een specifiek Belgisch kalenderjaar.
+ */
+export function buildYearlyActivityStats(
+  activities: GarminActivity[],
+  year: number,
+  now: Date,
+): GarminYearlyStats {
+  const todayIso = getBrusselsDateParts(now).iso;
+  const unique = new Map<string, GarminActivity>();
+  for (const act of activities) {
+    const ts = Date.parse(act.startTime);
+    if (!Number.isFinite(ts)) continue;
+    const p = getBrusselsDateParts(new Date(ts));
+    if (p.year !== year) continue;
+    if (!unique.has(act.id)) {
+      unique.set(act.id, act);
+    }
+  }
+
+  let todayCount = 0;
+  let totalMeters = 0;
+  let totalSeconds = 0;
+  let totalCalories = 0;
+  const typeCounts = new Map<string, number>();
+
+  for (const act of unique.values()) {
+    const p = getBrusselsDateParts(new Date(Date.parse(act.startTime)));
+    if (p.iso === todayIso) todayCount++;
+    totalMeters += Math.max(0, act.distanceMeters);
+    totalSeconds += Math.max(0, act.durationSeconds);
+    totalCalories += Math.max(0, act.calories ?? 0);
+    const key = act.type || 'sport';
+    typeCounts.set(key, (typeCounts.get(key) ?? 0) + 1);
+  }
+
+  const byType: GarminActivityTypeCount[] = Array.from(typeCounts.entries())
+    .map(([type, count]) => ({ type, count }))
+    .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+
+  return {
+    year,
+    count: unique.size,
+    todayCount,
+    distanceKm: Math.round((totalMeters / 1000) * 10) / 10,
+    durationMinutes: Math.round(totalSeconds / 60),
+    calories: Math.round(totalCalories),
+    byType,
+  };
+}
+
+/**
+ * Berekent het gezamenlijke jaardoel (standaard 1.000 activiteiten samen in het huidige jaar).
+ */
+export function computeYearlyChallenge(
+  athletes: GarminAthlete[],
+  year: number,
+  now: Date,
+  goal: number = YEARLY_ACTIVITY_GOAL,
+): YearlyChallengeSummary {
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInYear = isLeap ? 366 : 365;
+  const today = getBrusselsDateParts(now);
+
+  let dayOfYear = 1;
+  if (today.year > year) {
+    dayOfYear = daysInYear;
+  } else if (today.year === year) {
+    const startOfYearUtc = Date.UTC(year, 0, 1);
+    const todayUtc = Date.UTC(today.year, today.month - 1, today.day);
+    dayOfYear = Math.min(daysInYear, Math.max(1, Math.floor((todayUtc - startOfYearUtc) / 86_400_000) + 1));
+  }
+
+  const perStats = athletes.map((a) => ({
+    athleteId: a.id,
+    stats: a.yearly && a.yearly.year === year ? a.yearly : buildYearlyActivityStats(a.activities, year, now),
+  }));
+
+  const totalCount = perStats.reduce((sum, item) => sum + item.stats.count, 0);
+  const todayTotalCount = perStats.reduce((sum, item) => sum + item.stats.todayCount, 0);
+  const safeGoal = Math.max(1, goal);
+  const remaining = Math.max(0, safeGoal - totalCount);
+  const percentOfGoal = Math.min(100, Math.round((totalCount / safeGoal) * 1000) / 10);
+
+  const expectedByToday = Math.round(((safeGoal * dayOfYear) / daysInYear) * 10) / 10;
+  const paceDelta = Math.round((totalCount - expectedByToday) * 10) / 10;
+  const remainingDays = Math.max(1, daysInYear - dayOfYear + 1);
+  const neededPerDay = Math.round((remaining / remainingDays) * 100) / 100;
+  const projectedYearEnd = Math.round((totalCount / dayOfYear) * daysInYear);
+
+  const perAthlete: YearlyAthleteContribution[] = perStats.map(({ athleteId, stats }) => ({
+    athleteId,
+    count: stats.count,
+    todayCount: stats.todayCount,
+    shareOfGoalPct: Math.round((stats.count / safeGoal) * 1000) / 10,
+    shareOfTotalPct: totalCount > 0 ? Math.round((stats.count / totalCount) * 1000) / 10 : 0,
+    distanceKm: stats.distanceKm,
+    durationMinutes: stats.durationMinutes,
+    calories: stats.calories,
+    byType: stats.byType,
+  }));
+
+  return {
+    year,
+    goal: safeGoal,
+    totalCount,
+    todayTotalCount,
+    remaining,
+    percentOfGoal,
+    dayOfYear,
+    daysInYear,
+    expectedByToday,
+    paceDelta,
+    neededPerDay,
+    projectedYearEnd,
+    perAthlete,
   };
 }
 

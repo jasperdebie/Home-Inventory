@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import {
+  buildYearlyActivityStats,
   deriveAthleteName,
+  YEARLY_ACTIVITY_GOAL,
   type GarminActivity,
   type GarminAthlete,
   type GarminDailyPoint,
   type GarminGoalEvent,
   type GarminSnapshot,
 } from '@/lib/garmin/shared';
+import { syncAndLoadYearlyActivities } from '@/lib/garmin/activities-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -174,6 +177,66 @@ function parseGoalEvent(state: HaState | undefined): GarminGoalEvent | null {
     targetDistanceKm,
     eventType: toText(attrs.eventType),
   };
+}
+
+function parseSingleActivity(state: HaState | undefined): GarminActivity | null {
+  if (!state) return null;
+  const rec = state.attributes;
+  if (!rec || typeof rec !== 'object') return null;
+
+  const startTime =
+    toText(rec.startTime) ??
+    toText(rec.startTimeLocal) ??
+    toText(rec.startTimeGMT) ??
+    '';
+  const idVal = rec.activityId ?? rec.id;
+  if (!startTime || idVal === undefined || idVal === null) return null;
+
+  const rawType = rec.activityType;
+  let type = 'sport';
+  if (typeof rawType === 'string' && rawType.trim()) {
+    type = rawType.trim();
+  } else if (rawType && typeof rawType === 'object' && 'typeKey' in rawType) {
+    const tk = (rawType as Record<string, unknown>).typeKey;
+    if (typeof tk === 'string' && tk.trim()) type = tk.trim();
+  }
+
+  const name = toText(rec.activityName) ?? toText(rec.name) ?? stateText(state) ?? type;
+  const distanceMeters = Math.max(0, toNumber(rec.distance) ?? 0);
+  const durationSeconds = Math.max(0, toNumber(rec.duration) ?? 0);
+
+  return {
+    id: String(idVal),
+    name,
+    type,
+    startTime,
+    distanceMeters: Math.round(distanceMeters),
+    durationSeconds: Math.round(durationSeconds),
+    calories: toNumber(rec.calories),
+    averageHr: toNumber(rec.averageHR ?? rec.averageHr),
+    maxHr: toNumber(rec.maxHR ?? rec.maxHr),
+    elevationGain: toNumber(rec.elevationGain),
+    steps: toNumber(rec.steps),
+  };
+}
+
+function mergeActivities(primary: GarminActivity[], extra: GarminActivity | null): GarminActivity[] {
+  const byId = new Map<string, GarminActivity>();
+  for (const act of primary) {
+    byId.set(act.id, act);
+  }
+  if (extra) {
+    const prev = byId.get(extra.id);
+    byId.set(extra.id, {
+      ...extra,
+      calories: extra.calories ?? prev?.calories ?? null,
+      averageHr: extra.averageHr ?? prev?.averageHr ?? null,
+      maxHr: extra.maxHr ?? prev?.maxHr ?? null,
+      elevationGain: extra.elevationGain ?? prev?.elevationGain ?? null,
+      steps: extra.steps ?? prev?.steps ?? null,
+    });
+  }
+  return Array.from(byId.values()).sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime));
 }
 
 function parseActivities(state: HaState | undefined): GarminActivity[] {
@@ -510,14 +573,34 @@ async function buildSnapshot(now: Date): Promise<GarminSnapshot> {
         nextWorkout: stateText(getState('nextScheduledWorkout')),
         goalEvent: parseGoalEvent(getState('trainingPlanGoalEvent')),
       },
-      activities: parseActivities(getState('lastActivities')),
+      activities: mergeActivities(
+        parseActivities(getState('lastActivities')),
+        parseSingleActivity(getState('lastActivity')),
+      ),
       daily7d,
     };
   });
 
+  const currentYear = Number(todayIso.slice(0, 4)) || now.getUTCFullYear();
+  const liveByAthlete = new Map<string, GarminActivity[]>();
+  for (const athlete of athletes) {
+    liveByAthlete.set(athlete.id, athlete.activities);
+  }
+
+  const synced = await syncAndLoadYearlyActivities(currentYear, liveByAthlete);
+  for (const athlete of athletes) {
+    const yearActs = synced.byAthlete.get(athlete.id) ?? [];
+    athlete.yearly = buildYearlyActivityStats(yearActs, currentYear, now);
+  }
+
   return {
     updatedAt: now.toISOString(),
     athletes,
+    yearlyChallenge: {
+      year: currentYear,
+      goal: YEARLY_ACTIVITY_GOAL,
+      persisted: synced.persisted,
+    },
   };
 }
 

@@ -4,9 +4,11 @@ import {
   activityTypeMeta,
   buildDailyDuelRows,
   buildRecoveryDuelRows,
+  buildYearlyActivityStats,
   compareMetric,
   computeWeeklyActivityStats,
   computeWeeklyScoreboard,
+  computeYearlyChallenge,
   deriveAthleteName,
   formatDurationMinutes,
   formatPace,
@@ -175,5 +177,87 @@ describe('Garmin shared helpers', () => {
     assert.equal(board.scoreA, 2);
     assert.equal(board.scoreB, 4);
     assert.equal(board.leader, 'b');
+  });
+
+  it('aggregates 2027 activities per athlete and computes the shared 1,000-activity challenge', () => {
+    const now = new Date('2027-01-01T15:30:00Z');
+    const jasper = makeAthlete('a', 'Jasper', {
+      activities: [
+        {
+          id: '25574011702',
+          name: 'Waregem - Recovery',
+          type: 'running',
+          startTime: '2027-01-01T08:47:36+00:00',
+          distanceMeters: 3023,
+          durationSeconds: 1334,
+          calories: 210,
+          averageHr: 142,
+          maxHr: 165,
+          elevationGain: 12,
+          steps: 3400,
+        },
+        {
+          id: '25574028543',
+          name: 'Waregem Wandelen',
+          type: 'walking',
+          startTime: '2027-01-01T09:10:37+00:00',
+          distanceMeters: 182,
+          durationSeconds: 154,
+          calories: 18,
+          averageHr: 124,
+          maxHr: 139,
+          elevationGain: 3,
+          steps: 200,
+        },
+        {
+          id: '25519894355',
+          name: 'Oude 2026 loop',
+          type: 'running',
+          startTime: '2026-12-27T09:38:33+00:00',
+          distanceMeters: 10541,
+          durationSeconds: 4965,
+          calories: 859,
+          averageHr: 155,
+          maxHr: 173,
+          elevationGain: 23,
+          steps: 13284,
+        },
+      ],
+    });
+    const marjolein = makeAthlete('b', 'Marjolein', {
+      activities: [
+        {
+          id: '25574040294',
+          name: 'Waregem Hardlopen',
+          type: 'running',
+          startTime: '2027-01-01T08:47:36+00:00',
+          distanceMeters: 3009,
+          durationSeconds: 1330,
+          calories: 195,
+          averageHr: 146,
+          maxHr: 177,
+          elevationGain: 18,
+          steps: 3582,
+        },
+      ],
+    });
+
+    const jYearly = buildYearlyActivityStats(jasper.activities, 2027, now);
+    assert.equal(jYearly.count, 2);
+    assert.equal(jYearly.todayCount, 2);
+    assert.equal(jYearly.distanceKm, 3.2);
+    assert.equal(jYearly.byType.length, 2);
+
+    const summary = computeYearlyChallenge([jasper, marjolein], 2027, now, 1000);
+    assert.equal(summary.totalCount, 3);
+    assert.equal(summary.todayTotalCount, 3);
+    assert.equal(summary.remaining, 997);
+    assert.equal(summary.percentOfGoal, 0.3);
+    assert.equal(summary.dayOfYear, 1);
+    assert.equal(summary.daysInYear, 365);
+    assert.equal(summary.perAthlete[0]?.count, 2);
+    assert.equal(summary.perAthlete[0]?.shareOfTotalPct, 66.7);
+    assert.equal(summary.perAthlete[1]?.count, 1);
+    assert.equal(summary.perAthlete[1]?.shareOfTotalPct, 33.3);
   });
 });

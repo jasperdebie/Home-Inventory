@@ -202,6 +202,15 @@ export function currentAge(birthday: string, today: Date): number {
   return age;
 }
 
+/** Gegevens voor een nieuwe persoon (pop-up "Nieuwe persoon"). */
+export interface NewPersonInput {
+  name: string;
+  group_id: string | null;
+  household_id: string | null;
+  birthday: string | null;
+  birthday_has_year: boolean;
+}
+
 /** Jaar dat we opslaan als het echte geboortejaar onbekend is (schrikkeljaar, zodat 29/2 kan). */
 export const BIRTHDAY_PLACEHOLDER_YEAR = 2000;
 

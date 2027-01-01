@@ -77,16 +77,22 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   const body = await request.json();
-  const { name, group_id, household_id } = body;
+  const { name, group_id, household_id, birthday, birthday_has_year } = body;
 
   if (!name?.trim()) {
     return NextResponse.json({ error: 'Naam is verplicht' }, { status: 400 });
   }
+  if (birthday && !/^\d{4}-\d{2}-\d{2}$/.test(birthday)) {
+    return NextResponse.json({ error: 'Ongeldige verjaardag' }, { status: 400 });
+  }
 
   try {
     const [row] = await sql`
-      INSERT INTO people (name, group_id, household_id)
-      VALUES (${name.trim()}, ${group_id || null}, ${household_id || null})
+      INSERT INTO people (name, group_id, household_id, birthday, birthday_has_year)
+      VALUES (
+        ${name.trim()}, ${group_id || null}, ${household_id || null},
+        ${birthday || null}, ${birthday ? birthday_has_year !== false : true}
+      )
       RETURNING *
     `;
     return NextResponse.json(row);

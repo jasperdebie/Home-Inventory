@@ -5,14 +5,15 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { HouseholdPicker } from '@/components/people/HouseholdPicker';
-import type { Household, PersonGroup } from '@/lib/people/shared';
+import { BirthdayInput } from '@/components/people/BirthdayInput';
+import type { Household, NewPersonInput, PersonGroup } from '@/lib/people/shared';
 
 interface Props {
   open: boolean;
   groups: PersonGroup[];
   households: Household[];
   onClose: () => void;
-  onSubmit: (name: string, groupId: string | null, householdId: string | null) => Promise<void>;
+  onSubmit: (input: NewPersonInput) => Promise<void>;
 }
 
 const selectClass =
@@ -22,17 +23,32 @@ export function PersonFormDialog({ open, groups, households, onClose, onSubmit }
   const [name, setName] = useState('');
   const [groupId, setGroupId] = useState('');
   const [householdId, setHouseholdId] = useState('');
+  const [birthday, setBirthday] = useState<{ birthday: string | null; birthday_has_year: boolean }>({
+    birthday: null,
+    birthday_has_year: true,
+  });
+  const [birthdayValid, setBirthdayValid] = useState(true);
+  // Nieuwe key = verjaardagsvelden opnieuw leeg na toevoegen.
+  const [formKey, setFormKey] = useState(0);
   const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || !birthdayValid) return;
     setSaving(true);
-    await onSubmit(name.trim(), groupId || null, householdId || null);
+    await onSubmit({
+      name: name.trim(),
+      group_id: groupId || null,
+      household_id: householdId || null,
+      ...birthday,
+    });
     setSaving(false);
     setName('');
     setGroupId('');
     setHouseholdId('');
+    setBirthday({ birthday: null, birthday_has_year: true });
+    setBirthdayValid(true);
+    setFormKey((k) => k + 1);
     onClose();
   };
 
@@ -40,6 +56,13 @@ export function PersonFormDialog({ open, groups, households, onClose, onSubmit }
     <Dialog open={open} onClose={onClose} title="Nieuwe persoon">
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input label="Naam" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        <BirthdayInput
+          key={formKey}
+          birthday={birthday.birthday}
+          hasYear={birthday.birthday_has_year}
+          onSave={setBirthday}
+          onValidityChange={setBirthdayValid}
+        />
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Groep (optioneel)</label>
           <select value={groupId} onChange={(e) => setGroupId(e.target.value)} className={selectClass}>
@@ -67,7 +90,7 @@ export function PersonFormDialog({ open, groups, households, onClose, onSubmit }
           <Button type="button" variant="secondary" onClick={onClose}>
             Annuleren
           </Button>
-          <Button type="submit" loading={saving} disabled={!name.trim()}>
+          <Button type="submit" loading={saving} disabled={!name.trim() || !birthdayValid}>
             Toevoegen
           </Button>
         </div>

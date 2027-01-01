@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { Household, HouseholdCard, HouseholdInput, PersonSummary, PersonGroup } from '@/lib/people/shared';
+import type { Household, HouseholdCard, HouseholdInput, NewPersonInput, PersonSummary, PersonGroup } from '@/lib/people/shared';
 import type { PersonRow } from '@/lib/supabase/types';
 
 async function errorOf(res: Response): Promise<string> {
@@ -40,11 +40,11 @@ export function usePeople() {
   }, [refetch]);
 
   const createPerson = useCallback(
-    async (name: string, groupId: string | null, householdId: string | null = null): Promise<PersonRow | null> => {
+    async (input: NewPersonInput): Promise<PersonRow | null> => {
       const res = await fetch('/api/people', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, group_id: groupId, household_id: householdId }),
+        body: JSON.stringify(input),
       });
       if (!res.ok) return null;
       const person = await res.json();
